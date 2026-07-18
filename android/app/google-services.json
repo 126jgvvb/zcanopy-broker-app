@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "361663672020",
+    "project_id": "space-wallet-5dd55",
+    "storage_bucket": "space-wallet-5dd55.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:361663672020:android:1cb62cdd3d470f47e91541",
+        "android_client_info": {
+          "package_name": "com.zcanopy.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "361663672020-392oa7t3qf3945s93tdbqvkqmu9c9daf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.zcanopy.app",
+            "certificate_hash": "cc0afcb4713cda67bf12de12222eff42e7795bd4"
+          }
+        },
+        {
+          "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxOXLajFFXVOWlpNlEfPsaygLDMLUaX0c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
