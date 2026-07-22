@@ -149,6 +149,10 @@ class _HomePageState extends State<HomeScreen> {
       final video = p['video'];
       if (video != null && video.toString().isNotEmpty) {
         list.add({
+          'id': p['id'],
+          'brokerCode': p['brokerCode']?.toString() ?? database.get('brokerCode')?.toString() ?? '',
+          'brokerName': p['brokerName']?.toString() ?? '',
+          'sessionToken': database.get('sessionID')?.toString() ?? '',
           'videoUrl': video,
           'title': p['name'],
           'location': p['location'],
@@ -784,9 +788,12 @@ class _HomePageState extends State<HomeScreen> {
     final bookingCount = bookState['bookingCount'] ?? 0;
     final hasVideo =
         property['video'] != null && property['video'].toString().isNotEmpty;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Card(
-      color: const Color.fromARGB(160, 254, 251, 248),
+      color: isDark
+          ? const Color(0xFF2A2A2A)
+          : const Color.fromARGB(160, 254, 251, 248),
       margin: margin ?? const EdgeInsets.only(bottom: 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       clipBehavior: Clip.antiAlias,
@@ -805,7 +812,7 @@ class _HomePageState extends State<HomeScreen> {
                 ),
                 child: Image.network(
                   property['image'],
-                  height: 180,
+                  height: 200,
                   width: double.infinity,
                   fit: BoxFit.cover,
                 ),
@@ -852,7 +859,7 @@ class _HomePageState extends State<HomeScreen> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -860,59 +867,55 @@ class _HomePageState extends State<HomeScreen> {
                   property['name'],
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                    fontSize: 15,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Row(
                   children: [
                     const Icon(Icons.location_on,
-                        size: 14, color: Colors.grey),
-                    const SizedBox(width: 4),
+                        size: 13, color: Colors.grey),
+                    const SizedBox(width: 3),
                     Expanded(
                       child: Text(
                         "${property['subCounty']}, ${property['district']}",
-                        style: TextStyle(color: Colors.grey.shade600),
+                        style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 3),
                 Text(
                   "${property['price']} UGX",
                   style: const TextStyle(
                     color: Color.fromARGB(255, 169, 97, 14),
                     fontWeight: FontWeight.bold,
+                    fontSize: 14,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 3),
                 Text(
                   property['description'],
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: Colors.grey.shade600, fontSize: 12),
+                      color: Colors.grey.shade600, fontSize: 11),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Wrap(
-                  spacing: 8,
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Chip(
                       label: Text(
                         isBooked
                             ? "Booked ($bookingCount)"
                             : "Available",
-                        style: const TextStyle(fontSize: 11),
+                        style: const TextStyle(fontSize: 10),
                       ),
                       backgroundColor: isBooked
                           ? Colors.red.shade50
                           : Colors.green.shade50,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    Chip(
-                      label: Text("Uploaded: ${property['uploadDate']}",
-                          style: const TextStyle(fontSize: 11)),
-                      backgroundColor: Colors.grey.shade100,
                       visualDensity: VisualDensity.compact,
                     ),
                   ],
@@ -922,8 +925,11 @@ class _HomePageState extends State<HomeScreen> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(Icons.edit, size: 16),
-                        label: const Text("Update"),
+                        icon: const Icon(Icons.edit, size: 14),
+                        label: const Text(
+                          "Update",
+                          style: TextStyle(fontSize: 11),
+                        ),
                         onPressed: () => _openUpdateDialog(property),
                         style: OutlinedButton.styleFrom(
                           foregroundColor:
@@ -931,11 +937,14 @@ class _HomePageState extends State<HomeScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(Icons.delete, size: 16),
-                        label: const Text("Remove"),
+                        icon: const Icon(Icons.delete, size: 14),
+                        label: const Text(
+                          "Remove",
+                          style: TextStyle(fontSize: 11),
+                        ),
                         onPressed: () => _confirmRemove(property),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.red,
