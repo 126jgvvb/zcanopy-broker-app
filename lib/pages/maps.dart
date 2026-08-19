@@ -8,6 +8,7 @@ import 'package:location/location.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:zcanopy/pages/session.dart';
 import 'package:zcanopy/pages/login.dart';
+import 'package:zcanopy/services/api_service.dart';
 
 class LocationPage extends StatefulWidget {
   @override
@@ -22,6 +23,7 @@ class _LocationPageState extends State<LocationPage> {
   String? location = "kampala";
   bool isLoading = true;
   late Location _location;
+  final _apiService = ApiService();
 
   // Property data for apartment locations
 List<Map<String, dynamic>> _properties = [
@@ -96,7 +98,32 @@ List<Map<String, dynamic>> _properties = [
     super.initState();
     _location = Location();
     userID = database.get('userID');
-    //  loadInitialData();
+    _loadInitialData();
+  }
+
+  Future<void> _loadInitialData() async {
+    try {
+      final data = await _apiService.getNearbyProperties(
+        latitude: 0.3476,
+        longitude: 32.5825,
+        radius: 10,
+        limit: 50,
+      );
+
+      if (data['success'] == true && data['properties'] is List) {
+        final fetched = (data['properties'] as List)
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        if (fetched.isNotEmpty) {
+          setState(() {
+            _properties = fetched;
+          });
+          return;
+        }
+      }
+    } catch (e) {
+      print('Load nearby properties error: $e');
+    }
 
     try {
       _loadMarkers();

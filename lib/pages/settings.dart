@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart';
 import 'package:zcanopy/pages/checkEmail.dart';
 import 'package:zcanopy/pages/terms.dart';
 import 'package:zcanopy/pages/network.dart';
@@ -19,7 +18,14 @@ class _SettingsPageState extends State<SettingsPage> {
   bool newForYou = true;
   bool accountActivity = true;
   bool opportunity = false;
+  bool autoPlayVideos = true;
   final database = Hive.box('myStore');
+
+  @override
+  void initState() {
+    super.initState();
+    autoPlayVideos = database.get('autoPlayVideos', defaultValue: true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,10 +85,15 @@ class _SettingsPageState extends State<SettingsPage> {
               setState(() => accountActivity = val);
               database.put('recieveAccountActivityNotification', true);
             }),
-            _buildSwitchItem("Opportunity", opportunity, (val) {
-              setState(() => opportunity = val);
-              database.put('recieveOpportunityNotification', true);
-            }),
+            /*
+          _buildSwitchItem("Opportunity", opportunity, (val) {
+            setState(() => opportunity = val);
+            database.put('recieveOpportunityNotification', true);
+          }),*/
+          _buildSwitchItem("Auto-play videos", autoPlayVideos, (val) {
+            setState(() => autoPlayVideos = val);
+            database.put('autoPlayVideos', val);
+          }),
           ]),
 
           const SizedBox(height: 40),

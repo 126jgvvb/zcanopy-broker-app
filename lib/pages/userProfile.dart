@@ -243,7 +243,6 @@ import 'package:zcanopy/pages/notifications.dart';
 import 'package:zcanopy/pages/payments.dart';
 import 'package:zcanopy/pages/properties.dart';
 import 'package:zcanopy/pages/bookings.dart';
-import 'package:zcanopy/pages/favourite.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/login.dart';
 import 'package:zcanopy/pages/settings.dart';
@@ -252,7 +251,6 @@ import 'package:location/location.dart';
 import 'package:zcanopy/pages/network.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:zcanopy/pages/session.dart';
-import 'package:zcanopy/pages/login.dart';
 import 'package:zcanopy/widgets/themed_page_background.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
 import 'package:zcanopy/services/api_service.dart';
@@ -659,7 +657,7 @@ class _ProfilePage extends State<ProfilePage>
             };
           });
 
-          database.put('location', _currentLocation);
+          database.put('location', _currentLocation != null ? {'lat': _currentLocation!.latitude, 'lng': _currentLocation!.longitude} : null);
           //    _getDirections();
         }
       });
@@ -678,8 +676,10 @@ class _ProfilePage extends State<ProfilePage>
 
   @override
   Widget build(BuildContext context) {
-    final currentLocation =
-        _currentLocation ?? database.get('location'); // Example location
+    final currentLocation = _currentLocation ?? database.get('location');
+    if (currentLocation is Map && currentLocation['lat'] != null && currentLocation['lng'] != null) {
+      _currentLocation = LatLng((currentLocation['lat'] as num).toDouble(), (currentLocation['lng'] as num).toDouble());
+    }
 
     return Scaffold(
         backgroundColor: context.appSurface,
@@ -746,14 +746,6 @@ class _ProfilePage extends State<ProfilePage>
                   );
                 }),
                   SizedBox(height: 5.0),
-                _buildMenuItem(Icons.favorite, "My Favourites", onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => FavouritePage()),
-                  );
-                }),
-                SizedBox(height: 5.0),
                 _buildMenuItem(Icons.lock, "Security"),
                 SizedBox(height: 5.0),
                 _buildMenuItem(Icons.language, "Language",

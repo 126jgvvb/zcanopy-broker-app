@@ -214,9 +214,8 @@ class _PaymentsPageState extends State<PaymentsPage> {
   void initState() {
     super.initState();
     _getTransations();
-    loadInitialData();
     userID = database.get('userID');
-
+    loadInitialData();
     _scrollController.addListener(() {
       if (_scrollController.position.pixels >=
               _scrollController.position.maxScrollExtent - 200 &&
@@ -228,15 +227,35 @@ class _PaymentsPageState extends State<PaymentsPage> {
   }
 
   Future<void> loadInitialData() async {
-    /*
-    final data = await fetchData(userID);
-    setState(() {
-    _transactions = data.transactions;
-      isLoadingMore = data.isLoadingMore;      
-    });*/
+    userID = database.get('userID');
 
+    try {
+      if (userID != null && userID.toString().isNotEmpty) {
+        final response = await _apiService.getTransactionRecords(
+          userId: userID.toString(),
+        );
+
+        if (response['success'] == true && response['data'] is List) {
+          final fetched = (response['data'] as List)
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+          if (mounted) {
+            setState(() {
+              _transactions = fetched;
+              displayedTXN = fetched.take(TXNPerPage).toList();
+              _isLoading = false;
+              isLoading = false;
+            });
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      print('Load transactions error: $e');
+    }
+
+    if (!mounted) return;
     await Future.delayed(const Duration(seconds: 2));
-
     setState(() {
       displayedTXN = _transactions.take(TXNPerPage).toList();
       isLoading = false;

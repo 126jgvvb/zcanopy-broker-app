@@ -60,9 +60,17 @@ class _LoginPageState extends State<LoginPage> {
       );
 
       if (response['success'] == true) {
-        // Store session data
         database.put('userID', response['user']['id']);
         database.put('sessionID', response['sessionID']);
+
+        final brokerCode = response['brokerCode'] ?? database.get('brokerCode');
+        if (brokerCode != null && fcmToken != null) {
+          await _apiService.updateBrokerFCMToken(
+            brokerCode: brokerCode.toString(),
+            fcmToken: fcmToken,
+            deviceId: database.get('deviceId')?.toString(),
+          );
+        }
 
         print("UserID:$response['user']['id'] and sessionID:$response['sessionID']");
 

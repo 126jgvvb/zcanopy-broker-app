@@ -171,14 +171,45 @@ class _HomePageState extends State<HomeScreen> {
       return;
     }
 
-    await Future.delayed(const Duration(seconds: 1));
-    if (mounted) {
-      setState(() {
-        displayedProperties = List.from(allProperties);
-        _rebuildReels();
-        isLoading = false;
-      });
+    try {
+      final response = await _apiService.getProperties(
+        userId: (database.get('userID')?.toString() ?? database.get('brokerCode')?.toString() ?? ''),
+        page: 1,
+        limit: 50,
+      );
+
+      if (response['success'] == true && response['properties'] is List) {
+        final fetched = (response['properties'] as List)
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        if (mounted) {
+          setState(() {
+            allProperties = fetched;
+            displayedProperties = fetched;
+            _rebuildReels();
+            isLoading = false;
+          });
+        }
+        return;
+      }
+    } catch (e) {
+      print('Load properties error: $e');
     }
+
+    if (!mounted) return;
+    await Future.delayed(const Duration(seconds: 1));
+    final brandName = database.get('brokerBrandName')?.toString() ?? '';
+    setState(() {
+      displayedProperties = List.from(allProperties.map((p) {
+        final desc = (p['description'] ?? '').toString();
+        if (brandName.isNotEmpty && desc.contains('Mutaasa brokers')) {
+          return Map<String, dynamic>.from(p)..['description'] = desc.replaceAll('Mutaasa brokers', brandName);
+        }
+        return p;
+      }));
+      _rebuildReels();
+      isLoading = false;
+    });
   }
 
   Future<void> loadMoreData() async {
@@ -1042,6 +1073,7 @@ class _HomePageState extends State<HomeScreen> {
 
                 // Search Bar
                 TextField(
+                  style: const TextStyle(color: Colors.black),
                   onChanged: (value) {
                     setState(() {
                       searchQuery = value;

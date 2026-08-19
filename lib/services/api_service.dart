@@ -96,12 +96,14 @@ class ApiService {
     required String brokerCode,
     required String password,
     required String deviceId,
+    String? brokerBrandName,
   }) async {
     try {
       final payload = {
         'brokerCode': brokerCode,
         'password': password,
         'deviceId': deviceId,
+        if (brokerBrandName != null) 'brokerBrandName': brokerBrandName,
       };
 
       final response = await NetworkService.post(
@@ -347,6 +349,20 @@ class ApiService {
       return response;
     } catch (e) {
       print('Get user by username error: $e');
+      rethrow;
+    }
+  }
+
+  /// Get user profile
+  /// Backend: users.get-user-profile (User Service)
+  Future<Map<String, dynamic>> getUserProfile(String userId) async {
+    try {
+      final response = await NetworkService.get(
+        _buildUrl('/users/get-user-profile?userId=$userId'),
+      );
+      return response;
+    } catch (e) {
+      print('Get user profile error: $e');
       rethrow;
     }
   }
@@ -812,23 +828,26 @@ class ApiService {
     }
   }
 
-  /// Update FCM token
-  Future<Map<String, dynamic>> updateFCMToken({
-    required String userId,
+  /// Update FCM token for the broker
+  /// Backend: brokers.SaveBrokerFcmToken (Broker Service)
+  Future<Map<String, dynamic>> updateBrokerFCMToken({
+    required String brokerCode,
     required String fcmToken,
+    String? deviceId,
   }) async {
     try {
       final payload = {
-        'userId': userId,
+        'brokerCode': brokerCode,
         'fcmToken': fcmToken,
+        if (deviceId != null) 'deviceId': deviceId,
       };
       final response = await NetworkService.post(
-        _buildUrl('/users/update_fcm_token'),
+        _buildUrl('/brokers/fcm-token'),
         payload,
       );
       return response;
     } catch (e) {
-      print('Update FCM token error: $e');
+      print('Update broker FCM token error: $e');
       rethrow;
     }
   }

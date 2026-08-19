@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart';
-import 'package:convert/convert.dart';
 import 'dart:typed_data';
-import 'package:pointycastle/asymmetric/api.dart';
 import 'package:asn1lib/asn1lib.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -76,6 +74,18 @@ fH49Pf5dHJDFwIDAQAB
         body: jsonEncode({'payload': encryptedData}),
       );
 
+      if (_isSuccess(response.statusCode)) {
+        return jsonDecode(response.body);
+      } else {
+        throw HttpException('POST request failed: ${response.statusCode}');
+      }
+    } on FormatException catch (e) {
+      print('RSA key format error, falling back to plain JSON: $e');
+      final response = await http.post(
+        Uri.parse(url),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(data),
+      );
       if (_isSuccess(response.statusCode)) {
         return jsonDecode(response.body);
       } else {

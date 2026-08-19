@@ -51,7 +51,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
     'payment',
     'propertyRemoved',
     'propertyUpload',
+    'propertyUpdated',
     'system',
+    'fcm',
   ];
   String _activeFilter = 'all';
 
@@ -137,9 +139,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
     setState(() => isGettingNotifs = true);
 
     try {
-      final url = Uri.parse(
-          "http://127.0.0.1:4000/gate-way/get-notifications?id=$userID&notesPerPage=50");
-      final response = await http.get(url);
+      final brokerCode = database.get('brokerCode');
+      String url = "http://127.0.0.1:4000/gate-way/get-notifications?id=$userID&notesPerPage=50";
+      if (brokerCode != null && brokerCode.toString().isNotEmpty) {
+        url += "&brokerCode=$brokerCode";
+      }
+      final response = await http.get(Uri.parse(url));
 
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
@@ -245,10 +250,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Future<void> _markAsReadOnServer(String? id) async {
     if (id == null || id.toString().startsWith('sample_')) return;
     try {
+      final brokerCode = database.get('brokerCode');
+      final body = {'notificationId': id};
+      if (brokerCode != null && brokerCode.toString().isNotEmpty) {
+        body['brokerCode'] = brokerCode.toString();
+      }
       await http.post(
         Uri.parse("http://127.0.0.1:4000/notifications/mark_as_read"),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'notificationId': id}),
+        body: jsonEncode(body),
       );
     } catch (e) {
       debugPrint("Mark as read error: $e");
@@ -360,13 +370,26 @@ class _NotificationsPageState extends State<NotificationsPage> {
         child: Row(
           children: _filters.map((filter) {
             final isActive = _activeFilter == filter;
-            final label = filter == 'all'
-                ? 'All'
-                : filter == 'propertyRemoved'
-                    ? 'Removed'
-                    : filter == 'propertyUpload'
-                        ? 'Uploads'
-                        : filter[0].toUpperCase() + filter.substring(1);
+            String label;
+            switch (filter) {
+              case 'propertyUpdated':
+                label = 'Updated';
+                break;
+              case 'propertyRemoved':
+                label = 'Removed';
+                break;
+              case 'propertyUpload':
+                label = 'Uploads';
+                break;
+              case 'fcm':
+                label = 'Push';
+                break;
+              case 'all':
+                label = 'All';
+                break;
+              default:
+                label = filter[0].toUpperCase() + filter.substring(1);
+            }
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: ChoiceChip(
@@ -460,8 +483,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
         return _iconCircle(Icons.upload_file_outlined, Colors.blue);
       case 'propertyRemoved':
         return _iconCircle(Icons.delete_outline, Colors.red);
+      case 'propertyUpdated':
+        return _iconCircle(Icons.edit_outlined, Colors.orange);
       case 'system':
         return _iconCircle(Icons.admin_panel_settings_outlined, Colors.purple);
+      case 'fcm':
+        return _iconCircle(Icons.notifications_active_outlined, AppColors.primaryBrown);
       case 'new_property':
         return _iconCircle(Icons.home_outlined, AppColors.primaryBrown);
       case 'transaction':
@@ -533,23 +560,37 @@ class _NotificationsPageState extends State<NotificationsPage> {
       case 'booking':
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => BookingsPage()),
+          MaterialPageRoute(builder: (_) => const BookingsPage()),
         );
         break;
       case 'payment':
       case 'transaction':
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => PaymentsPage()),
+          MaterialPageRoute(builder: (_) => const PaymentsPage()),
         );
         break;
       case 'propertyUpload':
       case 'propertyRemoved':
+      case 'propertyUpdated':
       case 'new_property':
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => PropertiesPage()),
+          MaterialPageRoute(builder: (_) => const PropertiesPage()),
         );
+        break;
+      case 'fcm':
+        if (notification['propertyId'] != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PropertiesPage()),
+          );
+        } else if (notification['transactionCode'] != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PaymentsPage()),
+          );
+        }
         break;
       case 'system':
       default:

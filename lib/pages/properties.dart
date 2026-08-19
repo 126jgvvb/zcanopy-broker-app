@@ -1207,7 +1207,7 @@ class _PropertiesPageState extends State<PropertiesPage> {
             };
           });
 
-          database.put('location', _currentLocation);
+          database.put('location', _currentLocation != null ? {'lat': _currentLocation!.latitude, 'lng': _currentLocation!.longitude} : null);
           //    _getDirections();
         }
       });

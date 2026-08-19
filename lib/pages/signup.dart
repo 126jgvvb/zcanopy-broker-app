@@ -6,6 +6,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:zcanopy/services/api_service.dart';
 import 'package:zcanopy/widgets/themed_page_background.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({Key? key}) : super(key: key);
@@ -26,6 +27,7 @@ class _SignUpPageState extends State<SignUpPage> {
   final brokerCodeController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+  final brokerBrandNameController = TextEditingController();
 
   bool isSigningUp = false;
 
@@ -48,11 +50,13 @@ class _SignUpPageState extends State<SignUpPage> {
 
     try {
       final deviceId = await _getDeviceId();
+      final fcmToken = await FirebaseMessaging.instance.getToken();
 
       final response = await _apiService.setupBrokerAccount(
         brokerCode: brokerCodeController.text.trim(),
         password: passwordController.text,
         deviceId: deviceId ?? '',
+        brokerBrandName: brokerBrandNameController.text.trim().isEmpty ? null : brokerBrandNameController.text.trim(),
       );
 
       if (response['success'] == true) {
@@ -60,7 +64,6 @@ class _SignUpPageState extends State<SignUpPage> {
 
         final broker = response['broker'] ?? {};
 
-        // Persist the broker session to the local database.
         database.put('userID', response['id'] ?? broker['id']);
         database.put('brokerCode', response['brokerCode'] ?? broker['brokerCode']);
         database.put('email', response['email'] ?? broker['email']);
@@ -68,6 +71,18 @@ class _SignUpPageState extends State<SignUpPage> {
         database.put('deviceId', response['deviceId'] ?? deviceId);
         database.put('sessionID', response['sessionId']);
         database.put('sessionToken', response['sessionToken']);
+        if (response['brokerBrandName'] != null) {
+          database.put('brokerBrandName', response['brokerBrandName']);
+        }
+
+        final savedBrokerCode = response['brokerCode'] ?? broker['brokerCode'];
+        if (savedBrokerCode != null && fcmToken != null) {
+          await _apiService.updateBrokerFCMToken(
+            brokerCode: savedBrokerCode.toString(),
+            fcmToken: fcmToken,
+            deviceId: deviceId,
+          );
+        }
 
         if (!mounted) return;
 
@@ -213,6 +228,19 @@ class _SignUpPageState extends State<SignUpPage> {
                     if (value != passwordController.text) {
                       return "Passwords do not match";
                     }
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 15),
+
+                // Broker Brand Name field
+                _buildTextField(
+                  context: context,
+                  controller: brokerBrandNameController,
+                  hint: "Broker Brand Name (optional)",
+                  icon: Icons.business_outlined,
+                  validator: (value) {
                     return null;
                   },
                 ),

@@ -1,20 +1,25 @@
-import 'package:flutter/material.dart';
-import 'package:smooth_page_indicator/smooth_page_indicator.dart';
-import 'package:zcanopy/pages/homeScreen.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:location/location.dart';
-import 'package:http/http.dart' as http;
+import 'dart:async';
 import 'dart:convert';
-import 'package:zcanopy/services/notification_service.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:zcanopy/pages/videoWidget.dart';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:zcanopy/pages/network.dart';
-import 'package:zcanopy/pages/itemDetailsShimmer.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:location/location.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:smooth_page_indicator/smooth_page_indicator.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:zcanopy/pages/session.dart';
+
+import 'package:zcanopy/pages/homeScreen.dart';
+import 'package:zcanopy/pages/itemDetailsShimmer.dart';
 import 'package:zcanopy/pages/login.dart';
+import 'package:zcanopy/pages/network.dart';
+import 'package:zcanopy/pages/property_viewer.dart';
+import 'package:zcanopy/pages/videoWidget.dart';
+import 'package:zcanopy/services/api_service.dart';
 
 const _primary = Color(0xFFA9610E);
 
@@ -29,126 +34,80 @@ class PropertyDetailsPage extends StatefulWidget {
 
 class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   final database = Hive.box('myStore');
-
+  final _apiService = ApiService();
   final PageController _pageController = PageController();
   late GoogleMapController _mapController;
-  Location _location = Location();
+  final Location _location = Location();
   LatLng? _currentLocation;
-  final LatLng _destination = LatLng(40.7128, -74.0060);
+  final LatLng _destination = const LatLng(40.7128, -74.0060);
   Set<Marker> _markers = {};
   Set<Polyline> _polylines = {};
-  bool _isFavorited = false;
-  String _whatsappNumber = "+256701234567";
-  String _propertyType = "Apartment";
-  bool _phoneNumberVisible = false;
-  List<Map<String, dynamic>> _extraFeatures = [
-    {"icon": Icons.local_parking, "label": "Garage"},
-    {"icon": Icons.pool, "label": "Swimming Pool"},
-    {"icon": Icons.weekend, "label": "Furnished"},
-  ];
+  StreamSubscription<LocationData>? _locationSubscription;
 
   bool isLoading = false;
   String propertyTitle = "MDelos apartments";
-  int reviewCount = 1234;
   String amount = '1,200,000';
   String videoURL =
       'https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4';
+  String description = '';
+  String brokerName = '';
+  String brokerPhone = '';
+  String lastUpdated = '';
+  String _tierName = 'Prop';
+  Map<String, dynamic> _tierLimits = {};
 
-  List<String> _images = [
-    "assets/newHomes/kampala1.jpg",
-    "assets/newHomes/kampala2.jpg",
-    "assets/newHomes/kampala3.jpg",
-    "assets/newHomes/kampala4.jpg"
-  ];
-
+  List<String> _images = [];
+  List<String> _videos = [];
+  List<Map<String, dynamic>> _features = [];
   bool isFetchingItemData = false;
   String itemID1 = '';
+  bool _autoPlayVideos = true;
+  bool _isUploadingImage = false;
+  bool _isUploadingVideo = false;
 
-  Future<void> _getItemDetails() async {
-    if (isFetchingItemData) return;
-    setState(() => isFetchingItemData = true);
+  int get _maxPhotos => (_tierLimits['maxPhotosPerProperty'] ?? 0) is int ? (_tierLimits['maxPhotosPerProperty'] ?? 0) as int : int.tryParse((_tierLimits['maxPhotosPerProperty'] ?? 0).toString()) ?? 0;
+  int get _maxVideos => (_tierLimits['maxVideosPerProperty'] ?? 0) is int ? (_tierLimits['maxVideosPerProperty'] ?? 0) as int : int.tryParse((_tierLimits['maxVideosPerProperty'] ?? 0).toString()) ?? 0;
+  bool get _photoLimitReached => _maxPhotos > 0 && _images.length >= _maxPhotos;
+  bool get _videoLimitReached => _maxVideos > 0 && _videos.length >= _maxVideos;
 
-    try {
-      final url = Uri.parse(
-          "http://127.0.0.1:4000/listings/get-item-details?item-id=${itemID1}");
+  bool get _hasPhotoLimit => _maxPhotos > 0;
+  bool get _hasVideoLimit => _maxVideos > 0;
 
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        var data = json.decode(response.body);
-
-        setState(() {
-          if (data.isNotEmpty) {
-            _images = data['images'];
-            _whatsappNumber = data['whatsappNo'];
-            _propertyType = data['type'];
-            _extraFeatures = data['extraFeatures'];
-          }
-        });
-      } else {
-        debugPrint("Error: ${response.statusCode}");
-      }
-    } catch (e) {
-      debugPrint("Network error: $e");
-    } finally {
-      setState(() => isFetchingItemData = false);
-    }
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _locationSubscription?.cancel();
+    _locationSubscription = null;
+    super.dispose();
   }
 
-  Future<void> _initBookingRequest(context, email, contact) async {
-    try {
-      var obj = {
-        "itemID": itemID1,
-        "userID": database.get('userID'),
-        "customerEmail": email,
-        "phoneNumber": contact
-      };
-
-      final response = await postData('/book-property', obj);
-
-      if (response.success) {
-        var data = response;
-        setState(() {
-          if (data['status'] == 'done') {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text("Booking request sent successfully!"),
-                duration: Duration(seconds: 3),
-              ),
-            );
-
-            print("Booking request sent:");
-            print("Customer Email: $email");
-            print("Customer Phone: $contact");
-            print("Property Owner ID: ${data['holderID']}");
-          }
-        });
-      } else {
-        debugPrint("Error: ${response.statusCode}");
+  void _safeSetState(VoidCallback fn) {
+    if (mounted) {
+      try {
+        setState(fn);
+      } catch (e) {
+        debugPrint('Safe setState error: $e');
       }
-    } catch (e) {
-      debugPrint("Network error: $e");
-    } finally {
-      setState(() => isFetchingItemData = false);
     }
   }
 
   @override
   void initState() {
     super.initState();
-    itemID1 = widget.itemID != null ? widget.itemID : '1234';
-
-    try {
-      _getLocationUpdates();
-    } catch (e) {
-      print("Error initializing location updates: $e");
-    }
+    itemID1 = widget.itemID.isNotEmpty ? widget.itemID : '1234';
+    _autoPlayVideos = database.get('autoPlayVideos', defaultValue: true);
+    _populateMockData();
+    getItemInfo();
+    _getLocationUpdates();
+    _loadTierLimits();
   }
 
   postData(path, payload) async {
     try {
       final data = await NetworkService.post(
-          'http://127.0.0.1:4000/listings${path}', payload);
+        'http://127.0.0.1:4000/listings$path',
+        payload,
+      );
       return data;
     } catch (e) {
       print(e);
@@ -158,7 +117,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   Future<void> forceLogout(BuildContext context) async {
     await database.clear();
     await FirebaseAuth.instance.signOut();
-
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -167,42 +126,99 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   }
 
   Future<void> getItemInfo() async {
-    final isSessionValid = await SessionService.validateSession();
-    if (!isSessionValid) {
-      if (mounted) {
-        await forceLogout(context);
-      }
+    if (!mounted) return;
+    if (_images.isEmpty && _videos.isEmpty) {
+      _safeSetState(() => isLoading = true);
     }
-
-    setState(() {
-      isLoading = true;
-    });
-
-    final data = await fetchData(database.get('userID'), widget.itemID);
-    if (data.success) {
-      setState(() {
-        setState(() {
-          if (data.isNotEmpty) {
-            _images = data['images'];
-            _whatsappNumber = data['phoneNumber'];
-            _propertyType = data['type'];
-            _extraFeatures = data['extraFeatures'];
-            propertyTitle = data['propertyTitle'];
-            reviewCount = data['reviews'];
+    try {
+      final data = await fetchData(database.get('userID'), widget.itemID);
+      if (data != null) {
+        final item = (data is Map && data['properties'] is List)
+            ? (data['properties'] as List).firstOrNull
+            : (data is Map ? data : null);
+        if (item != null) {
+          if (!mounted) return;
+          _safeSetState(() {
+            _images = List<String>.from(
+              item['imageUrl'] ?? item['images'] ?? [],
+            );
+            _videos = List<String>.from(
+              item['videoUrl'] ?? item['videos'] ?? [],
+            );
+            description = item['description'] ?? '';
+            amount = (item['amount'] ?? item['price'] ?? amount).toString();
+            brokerName = item['brokerName'] ?? item['brokersUniqueCode'] ?? '';
+            brokerPhone = item['brokerPhone'] ?? '';
+            lastUpdated = item['updatedAt'] ?? item['createdAt'] ?? '';
+            propertyTitle =
+                item['propertyTitle'] ?? item['title'] ?? propertyTitle;
+            _features = List<Map<String, dynamic>>.from(item['features'] ?? []);
             isLoading = false;
-          }
-        });
+          });
+          return;
+        }
+      }
+    } catch (e) {
+      debugPrint('Load item info error: $e');
+    }
+    if (mounted) _safeSetState(() => isLoading = false);
+    _populateMockData();
+  }
+
+  void _populateMockData() {
+    if (_images.isEmpty && _videos.isEmpty && mounted) {
+      _safeSetState(() {
+        _images = List.generate(
+          6,
+          (i) => 'assets/newHomes/kampala${i + 1}.jpg',
+        );
+        _videos = ['assets/video.mp4'];
+        brokerPhone = '+256 700 000000';
       });
     }
   }
 
-  fetchData(userID, itemID) async {
+  Future<void> _loadTierLimits() async {
+    final brokerCode = database.get('brokerCode')?.toString() ?? '';
+    if (brokerCode.isEmpty) return;
+
+    String? tierKey = database.get('subscriptionTier')?.toString();
+    try {
+      final dashboard = await _apiService.getBrokerDashboard(brokerId: brokerCode);
+      tierKey ??= dashboard['broker']?['subscriptionTier']?.toString() ??
+          dashboard['subscriptionTier']?.toString();
+      if (tierKey != null) database.put('subscriptionTier', tierKey);
+    } catch (e) {
+      debugPrint('Load tier from dashboard failed: $e');
+    }
+
+    try {
+      final packages = await _apiService.getSubscriptionPackages();
+      final tiers = (packages['tiers'] as List?) ?? [];
+      final match = tiers.firstWhere(
+        (t) => t['tier']?.toString() == (tierKey ?? 'prop'),
+        orElse: () => tiers.first,
+      );
+      if (mounted) {
+        _safeSetState(() {
+          _tierName = match['name']?.toString() ?? 'Prop';
+          _tierLimits = Map<String, dynamic>.from(match['limits'] ?? _tierLimits);
+        });
+      }
+    } catch (e) {
+      debugPrint('Load subscription packages failed: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchData(userID, itemID) async {
     try {
       final data = await NetworkService.get(
-          'http://127.0.0.1:4000/listings/get-user-properties?userID=${userID}&itemID=${itemID}');
+        'http://127.0.0.1:4000/listings/get-user-properties?userID=$userID&itemID=$itemID',
+      ).timeout(const Duration(seconds: 5));
       return data;
     } catch (e) {
-      print(e);
+      debugPrint('Fetch data error: $e');
+      return null;
     }
   }
 
@@ -216,42 +232,38 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
   Future<void> _getLocationUpdates() async {
     try {
-      bool _serviceEnabled;
-      PermissionStatus _permissionGranted;
-
-      _serviceEnabled = await _location.serviceEnabled();
-      if (!_serviceEnabled) {
-        _serviceEnabled = await _location.requestService();
-        if (!_serviceEnabled) return;
+      bool serviceEnabled = await _location.serviceEnabled();
+      if (!serviceEnabled) {
+        serviceEnabled = await _location.requestService();
+        if (!serviceEnabled) return;
       }
-
-      _permissionGranted = await _location.hasPermission();
-      if (_permissionGranted == PermissionStatus.denied) {
-        _permissionGranted = await _location.requestPermission();
-        if (_permissionGranted != PermissionStatus.granted) return;
+      PermissionStatus permission = await _location.hasPermission();
+      if (permission == PermissionStatus.denied) {
+        permission = await _location.requestPermission();
+        if (permission != PermissionStatus.granted) return;
       }
-
       final locData = await _location.getLocation();
       if (locData.latitude != null && locData.longitude != null) {
         _currentLocation = LatLng(locData.latitude!, locData.longitude!);
       }
-
-      _location.onLocationChanged.listen((newLoc) {
+      _locationSubscription = _location.onLocationChanged.listen((newLoc) {
         if (newLoc.latitude != null && newLoc.longitude != null) {
-          setState(() {
+          if (!mounted) return;
+          _safeSetState(() {
             _currentLocation = LatLng(newLoc.latitude!, newLoc.longitude!);
             _markers = {
               Marker(
-                markerId: MarkerId("currentLocation"),
+                markerId: const MarkerId("currentLocation"),
                 position: _currentLocation!,
-                infoWindow: InfoWindow(title: "You are here"),
+                infoWindow: const InfoWindow(title: "You are here"),
               ),
               Marker(
-                markerId: MarkerId("destination"),
+                markerId: const MarkerId("destination"),
                 position: _destination,
-                infoWindow: InfoWindow(title: "Destination"),
+                infoWindow: const InfoWindow(title: "Destination"),
                 icon: BitmapDescriptor.defaultMarkerWithHue(
-                    BitmapDescriptor.hueBlue),
+                  BitmapDescriptor.hueBlue,
+                ),
               ),
             };
           });
@@ -266,26 +278,20 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   Future<void> _getDirections() async {
     try {
       if (_currentLocation == null) return;
-
-      final String apiKey = "AIzaSyAxwzGVIr7p9hzK4PZhJWoRKq4ggqEhZgY";
-      if (apiKey == "YOUR_GOOGLE_API_KEY" || apiKey.isEmpty) {
-        return;
-      }
-
+      const apiKey = "AIzaSyAxwzGVIr7p9hzK4PZhJWoRKq4ggqEhZgY";
+      if (apiKey.isEmpty) return;
       final url =
           "https://maps.googleapis.com/maps/api/directions/json?origin=${_currentLocation!.latitude},${_currentLocation!.longitude}&destination=${_destination.latitude},${_destination.longitude}&key=$apiKey";
-
       final response = await http.get(Uri.parse(url));
       final data = json.decode(response.body);
-
       if (data["routes"].isNotEmpty) {
         final points = data["routes"][0]["overview_polyline"]["points"];
-        final List<LatLng> polylinePoints = _decodePolyline(points);
-
-        setState(() {
+        final polylinePoints = _decodePolyline(points);
+        if (!mounted) return;
+        _safeSetState(() {
           _polylines = {
             Polyline(
-              polylineId: PolylineId("route"),
+              polylineId: const PolylineId("route"),
               points: polylinePoints,
               color: _primary,
               width: 5,
@@ -300,13 +306,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
   List<LatLng> _decodePolyline(String encoded) {
     try {
-      List<LatLng> points = [];
+      final points = <LatLng>[];
       int index = 0, len = encoded.length;
       int lat = 0, lng = 0;
-
       while (index < len) {
         int b, shift = 0, result = 0;
-
         do {
           b = encoded.codeUnitAt(index++) - 63;
           result |= (b & 0x1f) << shift;
@@ -314,10 +318,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         } while (b >= 0x20);
         int dLat = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
         lat += dLat;
-
         shift = 0;
         result = 0;
-
         do {
           b = encoded.codeUnitAt(index++) - 63;
           result |= (b & 0x1f) << shift;
@@ -325,7 +327,6 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         } while (b >= 0x20);
         int dLng = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
         lng += dLng;
-
         points.add(LatLng(lat / 1E5, lng / 1E5));
       }
       return points;
@@ -336,207 +337,508 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   }
 
   void _shareProperty() {
-    final String propertyInfo =
+    final propertyInfo =
         "Check out this property: $propertyTitle\nPrice: UGX $amount / mo";
     Share.share(propertyInfo);
   }
 
-  void _toggleFavorite() {
-    setState(() {
-      _isFavorited = !_isFavorited;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-            _isFavorited ? "Added to favorites" : "Removed from favorites"),
-        duration: const Duration(seconds: 1),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
-  }
-
-  void _openWhatsApp() async {
-    final String message = "Hello, I'm interested in the property you posted.";
-    final Uri whatsappUri =
-        Uri.parse("https://wa.me/$_whatsappNumber?text=$message");
-
-    try {
-      await launchUrl(whatsappUri);
-      NotificationService().showNotification(
-        title: "Contacting Owner",
-        body: "You are now contacting the property owner via WhatsApp",
-        id: 1,
-      );
-    } catch (e) {
-      final Uri webUri = Uri.parse(
-          "https://web.whatsapp.com/send?phone=$_whatsappNumber&text=$message");
-      try {
-        await launchUrl(webUri);
-        NotificationService().showNotification(
-          title: "Contacting Owner",
-          body: "You are now contacting the property owner via WhatsApp Web",
-          id: 1,
-        );
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Could not open WhatsApp")),
-        );
-      }
+  void _openGoogleMaps() async {
+    if (_currentLocation == null) return;
+    final lat = _currentLocation!.latitude;
+    final lng = _currentLocation!.longitude;
+    final url = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
+    if (await canLaunchUrl(Uri.parse(url))) {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     }
   }
 
-  void _showPhoneNumberWarning() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text("Before you call"),
-          content: const Text(
-            "No one should ask for money using this phone number. "
-            "Verify any payment requests directly with the property owner.",
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
-            ),
-            FilledButton(
-              onPressed: () {
-                setState(() => _phoneNumberVisible = true);
-                Navigator.pop(context);
-              },
-              style: FilledButton.styleFrom(backgroundColor: _primary),
-              child: const Text("Show number", style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _handleBookingRequest() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text("Confirm booking"),
-          content: const Text(
-            "Send a booking request to the property owner?",
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _sendBookingRequest();
-              },
-              style: FilledButton.styleFrom(backgroundColor: _primary),
-              child: const Text("Yes, send", style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _sendBookingRequest() async {
-    final isSessionValid = await SessionService.validateSession();
-    if (!isSessionValid) {
-      if (mounted) {
-        await forceLogout(context);
-      }
+  String _currentLocationString() {
+    if (_currentLocation == null) {
+      return propertyTitle.isEmpty ? "Property location" : propertyTitle;
     }
+    return "${propertyTitle.isEmpty ? 'Property' : propertyTitle} • ${_currentLocation!.latitude.toStringAsFixed(4)}, ${_currentLocation!.longitude.toStringAsFixed(4)}";
+  }
 
-    final String customerEmail = database.get('email');
-    final String customerPhone = database.get('phoneNumber');
-    final String propertyOwnerId = database.get('userID');
-
+  Future<void> _openEditDescriptionDialog() async {
+    final descCtrl = TextEditingController(text: description);
+    bool saving = false;
+    if (!mounted) return;
     showDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          content: Row(
-            children: [
-              const CircularProgressIndicator(color: _primary),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Text(
-                  "Sending booking request...",
-                  style: TextStyle(color: Colors.grey.shade800),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            return AlertDialog(
+              title: const Text("Edit Description"),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: descCtrl,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        labelText: "Description",
+                        alignLabelWithHint: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setDialog(() => saving = true);
+                          if (!mounted) return;
+                          _safeSetState(() => description = descCtrl.text);
+                          try {
+                            await _updatePropertyField(
+                              'description',
+                              descCtrl.text,
+                            );
+                          } catch (e) {
+                            debugPrint('Update description error: $e');
+                          } finally {
+                            if (mounted) Navigator.pop(context);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(backgroundColor: _primary),
+                  child: saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text(
+                          "Save",
+                          style: TextStyle(color: Colors.white),
+                        ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
-
-    Future.delayed(const Duration(seconds: 2), () {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Booking request sent successfully!"),
-          duration: Duration(seconds: 3),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-
-      print("Booking request sent:");
-      print("Customer Email: $customerEmail");
-      print("Customer Phone: $customerPhone");
-      print("Property Owner ID: $propertyOwnerId");
-    });
   }
 
-  List<_FeatureData> _buildPropertyFeatures() {
-    final features = <_FeatureData>[];
+  Future<void> _openEditAmountDialog() async {
+    final amountCtrl = TextEditingController(text: amount);
+    bool saving = false;
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            return AlertDialog(
+              title: const Text("Edit Amount"),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: "Amount (UGX)",
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setDialog(() => saving = true);
+                          if (!mounted) return;
+                          final newAmount = amountCtrl.text.trim();
+                          _safeSetState(() => amount = newAmount);
+                          try {
+                            await _updatePropertyField(
+                              'amount',
+                              double.tryParse(newAmount) ?? 0,
+                            );
+                          } catch (e) {
+                            debugPrint('Update amount error: $e');
+                          } finally {
+                            if (mounted) Navigator.pop(context);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(backgroundColor: _primary),
+                  child: saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text(
+                          "Save",
+                          style: TextStyle(color: Colors.white),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
-    if (_propertyType == "Apartment" || _propertyType == "House") {
-      features.add(const _FeatureData(Icons.bed_outlined, "3 Beds"));
-    } else if (_propertyType == "Single Room") {
-      features.add(const _FeatureData(Icons.bed_outlined, "1 Bed"));
-    } else {
-      features.add(const _FeatureData(Icons.bed_outlined, "2 Beds"));
+  Future<void> _openEditPhoneNumberDialog() async {
+    final phoneCtrl = TextEditingController(text: brokerPhone);
+    bool saving = false;
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            return AlertDialog(
+              title: const Text("Edit Phone Number"),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: "Broker Phone Number",
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setDialog(() => saving = true);
+                          if (!mounted) return;
+                          final newPhone = phoneCtrl.text.trim();
+                          _safeSetState(() => brokerPhone = newPhone);
+                          try {
+                            await _updatePropertyField(
+                              'brokerPhone',
+                              newPhone,
+                            );
+                          } catch (e) {
+                            debugPrint('Update phone error: $e');
+                          } finally {
+                            if (mounted) Navigator.pop(context);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(backgroundColor: _primary),
+                  child: saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text(
+                          "Save",
+                          style: TextStyle(color: Colors.white),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openEditFeaturesDialog() async {
+    final features = List<Map<String, dynamic>>.from(_features);
+    bool saving = false;
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            return AlertDialog(
+              title: const Text("Edit Features"),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: features
+                      .map(
+                        (f) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: TextField(
+                            controller: TextEditingController(
+                              text: f['label'] ?? '',
+                            ),
+                            decoration: InputDecoration(
+                              labelText: f['icon'] ?? 'Feature',
+                              border: const OutlineInputBorder(),
+                            ),
+                            onChanged: (val) => f['label'] = val,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setDialog(() => saving = true);
+                          if (!mounted) return;
+                          _safeSetState(() => _features = features);
+                          try {
+                            await _updatePropertyField('features', features);
+                          } catch (e) {
+                            debugPrint('Update features error: $e');
+                          } finally {
+                            if (mounted) Navigator.pop(context);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(backgroundColor: _primary),
+                  child: saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text(
+                          "Save",
+                          style: TextStyle(color: Colors.white),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _updatePropertyField(String field, dynamic value) async {
+    try {
+      await _apiService.updateProperty(
+        propertyId: widget.itemID,
+        updates: {field: value},
+      );
+    } catch (e) {
+      debugPrint('Property update error: $e');
     }
+  }
 
-    if (_propertyType == "Apartment" || _propertyType == "House") {
-      features.add(const _FeatureData(Icons.bathtub_outlined, "2 Bath"));
-    } else if (_propertyType == "Single Room") {
-      features.add(const _FeatureData(Icons.bathtub_outlined, "1 Bath"));
-    } else {
-      features.add(const _FeatureData(Icons.bathtub_outlined, "1 Bath"));
+  Future<List<String>?> _pickImages() async {
+    if (_isUploadingImage) return null;
+    if (_photoLimitReached) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Photo limit reached for $_tierName tier ($_maxPhotos max)',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return null;
     }
-
-    if (_propertyType == "Apartment") {
-      features.add(const _FeatureData(Icons.square_foot_outlined, "1200 sqft"));
-    } else if (_propertyType == "House") {
-      features.add(const _FeatureData(Icons.square_foot_outlined, "2500 sqft"));
-    } else if (_propertyType == "Single Room") {
-      features.add(const _FeatureData(Icons.square_foot_outlined, "400 sqft"));
-    } else {
-      features.add(const _FeatureData(Icons.square_foot_outlined, "800 sqft"));
+    _isUploadingImage = true;
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickMultiImage();
+      if (picked.isEmpty) return <String>[];
+      final remaining = _maxPhotos - _images.length;
+      final selected = picked.take(remaining).toList();
+      if (selected.length < picked.length && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Only $remaining photo(s) remaining in $_tierName tier',
+            ),
+            backgroundColor: const Color(0xFFA9610E),
+          ),
+        );
+      }
+      final uploaded = <String>[];
+      for (final x in selected) {
+        final tempUrl = x.path;
+        uploaded.add(tempUrl);
+      }
+      return uploaded;
+    } catch (e) {
+      debugPrint('Image pick error: $e');
+      return null;
+    } finally {
+      _isUploadingImage = false;
     }
+  }
 
-    for (final feature in _extraFeatures) {
-      features.add(_FeatureData(feature["icon"], feature["label"]));
+  Future<String?> _pickVideo() async {
+    if (_isUploadingVideo) return null;
+    if (_videoLimitReached) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Video limit reached for $_tierName tier ($_maxVideos max)',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return null;
     }
+    _isUploadingVideo = true;
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickVideo(source: ImageSource.gallery);
+      if (picked == null) return null;
+      return picked.path;
+    } catch (e) {
+      debugPrint('Video pick error: $e');
+      return null;
+    } finally {
+      _isUploadingVideo = false;
+    }
+  }
 
-    return features;
+  Future<void> _pickAndReplaceImage(int index) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickMultiImage();
+      if (picked.isEmpty) return;
+      final urls = picked.map((x) => x.path).toList();
+      if (!mounted) return;
+      _safeSetState(() => _images[index] = urls.first);
+      await _updatePropertyField('images', _images);
+    } catch (e) {
+      debugPrint('Replace image error: $e');
+    }
+  }
+
+  Future<void> _pickAndReplaceVideo(int index) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickVideo(source: ImageSource.gallery);
+      if (picked == null) return;
+      if (!mounted) return;
+      _safeSetState(() => _videos[index] = picked.path);
+      await _updatePropertyField('videos', _videos);
+    } catch (e) {
+      debugPrint('Replace video error: $e');
+    }
+  }
+
+  void _removeImage(int index) {
+    if (!mounted) return;
+    _safeSetState(() => _images.removeAt(index));
+    _updatePropertyField('images', _images);
+  }
+
+  void _removeVideo(int index) {
+    if (!mounted) return;
+    _safeSetState(() => _videos.removeAt(index));
+    _updatePropertyField('videos', _videos);
+  }
+
+  Widget _buildImage(
+    String src, {
+    double? width,
+    double? height,
+    BoxFit fit = BoxFit.cover,
+  }) {
+    final placeholder = Container(
+      width: width,
+      height: height,
+      color: Colors.grey.shade300,
+      child: const Icon(Icons.image, color: Colors.grey),
+    );
+    if (src.startsWith('http')) {
+      return Image.network(
+        src,
+        width: width,
+        height: height,
+        fit: fit,
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return SizedBox(
+            width: width,
+            height: height,
+            child: const Center(
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        },
+        errorBuilder: (_, __, ___) => placeholder,
+      );
+    }
+    if (src.startsWith('file://')) {
+      final file = File(src.replaceFirst('file://', ''));
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (_, __, ___) => placeholder,
+        );
+      }
+      return placeholder;
+    }
+    final file = File(src);
+    if (file.existsSync()) {
+      return Image.file(
+        file,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, __, ___) => placeholder,
+      );
+    }
+    if (src.startsWith('assets/')) {
+      return Image.asset(
+        src,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, __, ___) => placeholder,
+      );
+    }
+    return placeholder;
   }
 
   @override
@@ -544,9 +846,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     if (isLoading) {
       return const Scaffold(body: PropertyDetailsShimmer());
     }
-
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: const Color(0xFFF9F6F0),
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -563,20 +864,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 onTap: () {
                   Navigator.pushReplacement(
                     context,
-                    MaterialPageRoute(builder: (_) => BottomNavBar()),
+                    MaterialPageRoute(builder: (_) => const BottomNavBar()),
                   );
                 },
               ),
             ),
             actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: _OverlayButton(
-                  icon: _isFavorited ? Icons.favorite : Icons.favorite_border,
-                  iconColor: _isFavorited ? Colors.red : _primary,
-                  onTap: _toggleFavorite,
-                ),
-              ),
               Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: _OverlayButton(
@@ -594,10 +887,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     controller: _pageController,
                     itemCount: _images.length,
                     itemBuilder: (context, index) {
-                      return Image.asset(
-                        _images[index],
-                        fit: BoxFit.cover,
-                      );
+                      return _buildImage(_images[index], fit: BoxFit.cover);
                     },
                   ),
                   const DecoratedBox(
@@ -606,38 +896,16 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Color(0x66000000),
+                          Colors.black87,
                           Colors.transparent,
-                          Color(0x99000000),
+                          Colors.black87,
                         ],
                         stops: [0.0, 0.45, 1.0],
                       ),
                     ),
                   ),
                   Positioned(
-                    bottom: 16,
-                    left: 16,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _primary,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        "UGX $amount / mo",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 16,
+                    bottom: 24,
                     left: 0,
                     right: 0,
                     child: Center(
@@ -659,227 +927,701 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
             ),
           ),
-
           SliverToBoxAdapter(
-            child: Transform.translate(
-              offset: const Offset(0, -20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _DetailsHeader(
-                    title: propertyTitle,
-                    propertyType: _propertyType,
-                    reviewCount: reviewCount,
-                  ),
-                  const SizedBox(height: 16),
-                  _FeatureStrip(features: _buildPropertyFeatures()),
-                  const SizedBox(height: 20),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _SectionCard(
-                      child: Row(
-                        children: [
-                          Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: _primary.withOpacity(0.2),
-                                width: 2,
-                              ),
-                            ),
-                            child: const CircleAvatar(
-                              radius: 28,
-                              backgroundImage: AssetImage("assets/map2.png"),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  "Delos Kevin",
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  "Property owner",
-                                  style: TextStyle(
-                                    color: Colors.grey.shade600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            children: [
-                              _ContactChip(
-                                icon: Icons.chat_bubble_outline,
-                                label: "WhatsApp",
-                                onTap: _openWhatsApp,
-                              ),
-                              const SizedBox(height: 8),
-                              if (_phoneNumberVisible)
-                                Text(
-                                  _whatsappNumber,
-                                  style: const TextStyle(
-                                    color: _primary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                )
-                              else
-                                _ContactChip(
-                                  icon: Icons.phone_outlined,
-                                  label: "Call",
-                                  filled: true,
-                                  onTap: _showPhoneNumberWarning,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _SectionCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const _SectionTitle(
-                            icon: Icons.description_outlined,
-                            title: "Overview",
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
-                            "Vivamus malesuada justo et justo fermentum, ac aliquet nisl cursus. "
-                            "Perfect for families looking for a comfortable home in a prime location.",
-                            style: TextStyle(
-                              color: Colors.grey.shade700,
-                              fontSize: 14,
-                              height: 1.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: _SectionCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const _SectionTitle(
-                          icon: Icons.photo_library_outlined,
-                          title: "Gallery",
+                        Text(
+                          propertyTitle.isEmpty
+                              ? "Property Details"
+                              : propertyTitle,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                            color: Colors.black87,
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.location_on,
+                              size: 14,
+                              color: Colors.grey.shade700,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                _currentLocationString(),
+                                style: TextStyle(
+                                  color: Colors.grey.shade800,
+                                  fontSize: 13,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          "Updated: ${lastUpdated.isNotEmpty ? lastUpdated : 'Just now'}",
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: _SectionCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _primary.withOpacity(0.2),
+                              width: 2,
+                            ),
+                          ),
+                          child: const CircleAvatar(
+                            radius: 28,
+                            child: Icon(
+                              Icons.person,
+                              size: 32,
+                              color: _primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "Contact Broker:",
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                brokerName.isNotEmpty ? brokerName : "Broker",
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                brokerPhone.isNotEmpty
+                                    ? brokerPhone
+                                    : "Tap edit to add phone number",
+                                style: TextStyle(
+                                  color: brokerPhone.isNotEmpty
+                                      ? Colors.grey.shade800
+                                      : Colors.grey.shade600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            IconButton(
+                              onPressed: _openEditPhoneNumberDialog,
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                size: 18,
+                                color: _primary,
+                              ),
+                              tooltip: 'Edit phone number',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: _SectionCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.description_outlined,
+                              size: 20,
+                              color: _primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                description.isNotEmpty
+                                    ? description
+                                    : "No description available",
+                                style: TextStyle(
+                                  color: Colors.grey.shade800,
+                                  fontSize: 14,
+                                  height: 1.6,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: _openEditDescriptionDialog,
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                size: 18,
+                                color: _primary,
+                              ),
+                              tooltip: 'Edit description',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _SectionTitle(
+                        icon: Icons.photo_library_outlined,
+                        title: "Gallery",
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _tierName.isEmpty
+                            ? 'Loading tier limits...'
+                            : _hasPhotoLimit
+                                ? '$_tierName tier photos: $_images.length/$_maxPhotos'
+                                : '$_tierName tier photos: $_images.length (unlimited)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: _photoLimitReached
+                              ? Colors.red
+                              : Colors.grey.shade700,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_images.isEmpty)
                         SizedBox(
                           height: 96,
-                          child: ListView.separated(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  height: 100,
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.shade50,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: Colors.grey.shade300,
+                                    ),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.image_outlined,
+                                      color: Colors.grey,
+                                      size: 40,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Container(
+                                  height: 100,
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.shade50,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: Colors.grey.shade300,
+                                    ),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.image_outlined,
+                                      color: Colors.grey,
+                                      size: 40,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (_images.isNotEmpty)
+                        SizedBox(
+                          height: 96,
+                          child: ListView.builder(
                             scrollDirection: Axis.horizontal,
                             itemCount: _images.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 10),
                             itemBuilder: (context, index) {
-                              return ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.asset(
-                                  _images[index],
-                                  width: 120,
-                                  fit: BoxFit.cover,
+                              final isAssetImage = _images[index].startsWith(
+                                'assets/',
+                              );
+                              return GestureDetector(
+                                onTap: () {
+                                  if (_images.isNotEmpty) {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => PropertyMediaViewer(
+                                          mediaUrls: List<String>.from(_images),
+                                          initialIndex: index,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: Stack(
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 10),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: _buildImage(
+                                          _images[index],
+                                          width: 120,
+                                          height: 96,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      bottom: 4,
+                                      left: 4,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withOpacity(0.6),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          "Photo ${index + 1}/${_images.length}",
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (!isAssetImage)
+                                      Positioned(
+                                        top: 4,
+                                        right: 4,
+                                        child: Row(
+                                          children: [
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.edit,
+                                                color: Colors.blue,
+                                                size: 16,
+                                              ),
+                                              onPressed: () =>
+                                                  _pickAndReplaceImage(index),
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints(),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.remove_circle,
+                                                color: Colors.red,
+                                                size: 16,
+                                              ),
+                                              onPressed: () =>
+                                                  _removeImage(index),
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints(),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               );
                             },
                           ),
                         ),
-                      ],
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                          onPressed: _isUploadingImage
+                              ? null
+                              : () async {
+                                  if (!mounted) return;
+                                  showDialog(
+                                    context: context,
+                                    barrierDismissible: false,
+                                    builder: (_) => const Center(
+                                      child: CircularProgressIndicator(
+                                          color: Color(0xFFA9610E)),
+                                    ),
+                                  );
+                                  final newImages = await _pickImages();
+                                  if (!mounted) return;
+                                  Navigator.pop(context);
+                                  if (newImages != null &&
+                                      newImages.isNotEmpty &&
+                                      mounted) {
+                                    _safeSetState(
+                                        () => _images.addAll(newImages));
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                            '${newImages.length} image(s) added'),
+                                        backgroundColor:
+                                            const Color(0xFFA9610E),
+                                      ),
+                                    );
+                                  }
+                                },
+                          icon: _isUploadingImage
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFFA9610E),
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.camera_alt_outlined,
+                                  size: 18,
+                                  color: _primary,
+                                ),
+                          label: Text(_isUploadingImage
+                              ? 'Adding...'
+                              : 'Add Images (or floor plans)'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _primary,
+                          side: BorderSide(color: _primary.withOpacity(0.3)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _SectionTitle(
+                    icon: Icons.videocam_outlined,
+                    title: "Property Tour",
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    _tierName.isEmpty
+                        ? 'Loading tier limits...'
+                        : _hasVideoLimit
+                            ? '$_tierName tier videos: ${_videos.length}/$_maxVideos'
+                            : '$_tierName tier videos: ${_videos.length} (unlimited)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _videoLimitReached
+                          ? Colors.red
+                          : Colors.grey.shade700,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const _SectionTitle(
-                          icon: Icons.videocam_outlined,
-                          title: "Property tour",
+                  const SizedBox(height: 12),
+                  if (_videos.isEmpty)
+                    Container(
+                      height: 180,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.video_library_outlined,
+                          color: Colors.grey,
+                          size: 40,
                         ),
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: VideoPlayerX(video_url: videoURL),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _SectionCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _videos.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final isAssetVideo = _videos[index].startsWith('assets/');
+                      return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                            child: _SectionTitle(
-                              icon: Icons.location_on_outlined,
-                              title: "Location",
+                          Stack(
+                            children: [
+                              Container(
+                                height: 200,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  color: Colors.black,
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: VideoPlayerX(
+                                    videoUrl: _videos[index],
+                                    height: 200,
+                                    autoPlay: _autoPlayVideos,
+                                  ),
+                                ),
+                              ),
+                              if (!isAssetVideo)
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: IconButton(
+                                    icon: const Icon(
+                                      Icons.edit,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                    onPressed: () =>
+                                        _pickAndReplaceVideo(index),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Colors.black.withOpacity(
+                                        0.4,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            "Take a virtual tour of the full space and neighborhood.",
+                            style: TextStyle(
+                              color: Colors.grey.shade800,
+                              fontSize: 14,
+                              height: 1.5,
                             ),
                           ),
-                          ClipRRect(
-                            borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(16),
-                            ),
-                            child: SizedBox(
-                              height: 200,
-                              child: GoogleMap(
-                                onMapCreated: _onMapCreated,
-                                initialCameraPosition: CameraPosition(
-                                  target: _currentLocation ??
-                                      LatLng(40.7128, -74.0060),
-                                  zoom: 14,
-                                ),
-                                myLocationEnabled: true,
-                                markers: _markers,
-                                polylines: _polylines,
-                                zoomControlsEnabled: false,
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            onTap: () {
+                              // TODO: Open in-person tour request
+                            },
+                            child: Text(
+                              "Request an in-person tour",
+                              style: TextStyle(
+                                color: _primary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
                               ),
                             ),
                           ),
                         ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _isUploadingVideo
+                        ? null
+                        : () async {
+                            if (!mounted) return;
+                            showDialog(
+                              context: context,
+                              barrierDismissible: false,
+                              builder: (_) => const Center(
+                                child: CircularProgressIndicator(
+                                    color: Color(0xFFA9610E)),
+                              ),
+                            );
+                            final newVideo = await _pickVideo();
+                            if (!mounted) return;
+                            Navigator.pop(context);
+                            if (newVideo != null && mounted) {
+                              _safeSetState(() => _videos.add(newVideo));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Video added'),
+                                  backgroundColor: Color(0xFFA9610E),
+                                ),
+                              );
+                            }
+                          },
+                    icon: _isUploadingVideo
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFFA9610E),
+                            ),
+                          )
+                        : Icon(
+                            Icons.video_call_outlined,
+                            size: 18,
+                            color: _primary,
+                          ),
+                    label: Text(_isUploadingVideo ? 'Adding...' : 'Add Video'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _primary,
+                      side: BorderSide(color: _primary.withOpacity(0.3)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 100),
                 ],
               ),
             ),
           ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _SectionCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const _SectionTitle(
+                            icon: Icons.location_on_outlined,
+                            title: "Location",
+                          ),
+                          TextButton.icon(
+                            onPressed: _openGoogleMaps,
+                            icon: const Icon(Icons.map_outlined, size: 18),
+                            label: const Text("Open in Maps"),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(16),
+                      ),
+                      child: SizedBox(
+                        height: 200,
+                        child: GoogleMap(
+                          onMapCreated: _onMapCreated,
+                          initialCameraPosition: CameraPosition(
+                            target:
+                                _currentLocation ??
+                                const LatLng(40.7128, -74.0060),
+                            zoom: 14,
+                          ),
+                          myLocationEnabled: true,
+                          markers: _markers,
+                          polylines: _polylines,
+                          zoomControlsEnabled: false,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _SectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          onPressed: _openEditAmountDialog,
+                          icon: const Icon(
+                            Icons.edit,
+                            size: 18,
+                            color: _primary,
+                          ),
+                          tooltip: 'Edit amount',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      "UGX $amount",
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.grey.shade900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "Monthly rent for this property",
+                      style: TextStyle(
+                        color: Colors.grey.shade700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 120)),
         ],
-      ),
-      bottomNavigationBar: _BookingBar(
-        amount: amount,
-        onBook: _handleBookingRequest,
       ),
     );
   }
-}
-
-class _FeatureData {
-  final IconData icon;
-  final String label;
-
-  const _FeatureData(this.icon, this.label);
 }
 
 class _OverlayButton extends StatelessWidget {
@@ -912,132 +1654,6 @@ class _OverlayButton extends StatelessWidget {
   }
 }
 
-class _DetailsHeader extends StatelessWidget {
-  final String title;
-  final String propertyType;
-  final int reviewCount;
-
-  const _DetailsHeader({
-    required this.title,
-    required this.propertyType,
-    required this.reviewCount,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: _primary.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  propertyType,
-                  style: const TextStyle(
-                    color: _primary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Icon(Icons.star_rounded, color: Colors.amber, size: 20),
-              const SizedBox(width: 4),
-              Text(
-                "4.8",
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade800,
-                ),
-              ),
-              Text(
-                " ($reviewCount reviews)",
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FeatureStrip extends StatelessWidget {
-  final List<_FeatureData> features;
-
-  const _FeatureStrip({required this.features});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 88,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        scrollDirection: Axis.horizontal,
-        itemCount: features.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final feature = features[index];
-          return Container(
-            width: 88,
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(feature.icon, color: _primary, size: 24),
-                const SizedBox(height: 6),
-                Text(
-                  feature.label,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.grey.shade700,
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _SectionCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -1057,8 +1673,8 @@ class _SectionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 12,
             offset: const Offset(0, 2),
           ),
         ],
@@ -1085,150 +1701,10 @@ class _SectionTitle extends StatelessWidget {
           style: const TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
+            color: Colors.black87,
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ContactChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool filled;
-
-  const _ContactChip({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.filled = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: filled ? _primary : _primary.withOpacity(0.08),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: filled ? Colors.white : _primary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: filled ? Colors.white : _primary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BookingBar extends StatelessWidget {
-  final String amount;
-  final VoidCallback onBook;
-
-  const _BookingBar({required this.amount, required this.onBook});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 16,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-          child: Row(
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    "Monthly rent",
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  RichText(
-                    text: TextSpan(
-                      style: DefaultTextStyle.of(context).style,
-                      children: [
-                        TextSpan(
-                          text: "UGX $amount",
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: _primary,
-                          ),
-                        ),
-                        TextSpan(
-                          text: " / mo",
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: onBook,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  elevation: 0,
-                ),
-                child: const Text(
-                  "Book now",
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

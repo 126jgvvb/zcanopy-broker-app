@@ -17,67 +17,113 @@ class _CheckMailPage extends State<CheckMailPage> {
 //  const CheckMailPage({super.key});
   final TextEditingController otpController = TextEditingController();
   final database = Hive.box('myStore');
-  List<String> otp = ["", "", "", "", "", ""]; // 6-digit OTP
   var userID;
+  bool _hasInitiatedOTP = false;
+  bool _isSendingOTP = false;
 
   @override
   void initState() {
     super.initState();
-    initOneTimeCode();
+    _hasInitiatedOTP = database.get('hasInitiatedOTP', defaultValue: false);
   }
 
-  void initOneTimeCode() async {
-
-    
-      ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("one time otp sent!"),
-        backgroundColor: Color.fromARGB(255, 169, 97, 14)
-      ),
-    );
-
-    //-----------stoppong here first-----------
-    
-    final payload = {
-      "userID": database.get('userID'),
-    };
-
-    final response = await postData1(payload);
-    if (response.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("one time otp sent!"),
-          backgroundColor: Color.fromARGB(255, 169, 97, 14),
-        ),
-      );
+  void _safeSetState(VoidCallback fn) {
+    if (mounted) {
+      try {
+        fn();
+      } catch (e) {
+        debugPrint('Safe setState error: $e');
+      }
     }
   }
 
-  void verifyOTP() async {
-    String onetTimeOTP = otp.join();
-
-    Navigator.pushReplacement(
-        context, MaterialPageRoute(builder: (_) => ResetPasswordPage()));
-
-//---------------stoppping here for now---------------
+  void initOneTimeCode() async {
+    if (_isSendingOTP) return;
+    _isSendingOTP = true;
 
     try {
-      // Sign in the user
-      //  await FirebaseAuth.instance.signInWithCredential(credential);
+      final payload = {
+        "userID": database.get('userID'),
+      };
 
-//or
-      final payload = {"userID": database.get('userID'), "code": onetTimeOTP};
+      await postData1(payload);
 
+      if (!mounted) return;
+      _safeSetState(() => _hasInitiatedOTP = true);
+      database.put('hasInitiatedOTP', true);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("One-time code sent! Enter it below."),
+          backgroundColor: Color.fromARGB(255, 169, 97, 14),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Send OTP error: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Failed to send OTP. Please try again."),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      _isSendingOTP = false;
+    }
+  }
+
+  void _confirmAndInitOTP() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Send OTP'),
+        content: Text(
+          _hasInitiatedOTP
+              ? 'Do you want to resend the one-time code to your email?'
+              : 'A one-time code will be sent to your email address. Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              initOneTimeCode();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color.fromARGB(255, 169, 97, 14),
+            ),
+            child: const Text('Send', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void verifyOTP() async {
+    String enteredOTP = otpController.text.trim();
+
+    if (enteredOTP.length != 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please enter the 4-digit code")),
+      );
+      return;
+    }
+
+    try {
+      final payload = {"userID": database.get('userID'), "code": enteredOTP};
       final result = await postData(payload);
 
       if (result.success) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("otp successfully sent")),
+          const SnackBar(content: Text("OTP verified successfully")),
         );
-      }
-
-
-      // TODO: Navigate to home page
-      Navigator.pushReplacement(
+        Navigator.pushReplacement(
           context, MaterialPageRoute(builder: (_) => ResetPasswordPage()));
+      }
     } on FirebaseAuthException catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Verification failed: ${e.message}")),
@@ -92,6 +138,7 @@ class _CheckMailPage extends State<CheckMailPage> {
       return data;
     } catch (e) {
       print(e);
+      return {'success': false};
     }
   }
 
@@ -102,6 +149,7 @@ class _CheckMailPage extends State<CheckMailPage> {
       return data;
     } catch (e) {
       print(e);
+      return {'success': false};
     }
   }
 
@@ -143,58 +191,76 @@ class _CheckMailPage extends State<CheckMailPage> {
               ),
               const SizedBox(height: 10),
               Text(
-                "We have sent a one time otp to your email address.\n Enter otp to continue",
+                _hasInitiatedOTP
+                    ? "We have sent a one-time code to your email address.\nEnter it below to continue."
+                    : "We will send a one-time code to your email address.\nTap the button below to get started.",
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.appMutedTextColor),
               ),
               const SizedBox(height: 40),
-              const SizedBox(height: 30),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Pinput(
-                    length: 4, // number of digits
-                    controller: otpController,
-                    showCursor: true,
-                    onCompleted: (value) {
-                      print("Entered OTP: $value");
-                      // TODO: verify with Firebase or your backend
-                    },
+              if (!_hasInitiatedOTP)
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: brownColor,
+                    minimumSize: const Size(double.infinity, 50),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
-                ],
-              ),
-              const SizedBox(height: 30),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: brownColor,
-                  minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+                  onPressed: _confirmAndInitOTP,
+                  child: Text(
+                    _isSendingOTP ? 'Sending...' : 'Send One-Time Code',
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w500),
+                  ),
                 ),
-                onPressed: () {
-                  verifyOTP();
-                },
-                child: const Text("Verify",
-                    style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w500)),
-              ),
-              const SizedBox(height: 15),
+              if (_hasInitiatedOTP) ...[
+                const SizedBox(height: 30),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Pinput(
+                      length: 4, // number of digits
+                      controller: otpController,
+                      showCursor: true,
+                      onCompleted: (value) {
+                        print("Entered OTP: $value");
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 30),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: brownColor,
+                    minimumSize: const Size(double.infinity, 50),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () {
+                    verifyOTP();
+                  },
+                  child: const Text("Verify",
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w500)),
+                ),
+                const SizedBox(height: 15),
                 GestureDetector(
-                  onTap: initOneTimeCode,
-                        child: Text.rich(
-                  TextSpan(
-                    text: "Didn’t receive the email? ",
-                     style: TextStyle(color: context.appMutedTextColor),
-                    children: [
-                      TextSpan(
-                          text: "resend code",
-                          style: TextStyle(
-                              color: brownColor, fontWeight: FontWeight.w500)),
-                    ],
+                  onTap: _confirmAndInitOTP,
+                  child: Text.rich(
+                    TextSpan(
+                      text: "Didn’t receive the email? ",
+                      style: TextStyle(color: context.appMutedTextColor),
+                      children: [
+                        TextSpan(
+                            text: "resend code",
+                            style: TextStyle(
+                                color: brownColor, fontWeight: FontWeight.w500)),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  textAlign: TextAlign.center,
                 ),
-                      ),
+              ],
             ],
           ),
         ),

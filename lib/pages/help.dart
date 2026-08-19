@@ -178,6 +178,7 @@ class _HelpCenterPageState extends State<HelpCenterPage>
                       Padding(
                         padding: const EdgeInsets.all(12.0),
                         child: TextField(
+                          style: const TextStyle(color: Colors.black),
                           decoration: InputDecoration(
                             hintText: "Search",
                             prefixIcon: Icon(Icons.search),

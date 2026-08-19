@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:zcanopy/services/api_service.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:zcanopy/pages/broker_collection_page.dart';
+import 'package:zcanopy/pages/brokerCollection.dart';
 
 class PaywallPage extends StatefulWidget {
   final Map<String, dynamic> property;

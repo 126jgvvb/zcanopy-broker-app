@@ -1,0 +1,398 @@
+{
+  "info": {
+    "name": "ZCanopy Broker App API",
+    "description": "Postman collection for ZCanopy Broker App endpoints",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "baseUrl": "http://localhost:4000/api",
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "sessionToken",
+      "value": ""
+    },
+    {
+      "key": "brokerCode",
+      "value": "BROKER123"
+    }
+  ],
+  "item": [
+    {
+      "name": "Broker Auth",
+      "item": [
+        {
+          "name": "Broker Setup",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/broker/setup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brokerCode\": \"BROKER123\",\n  \"password\": \"password123\",\n  \"deviceId\": \"device-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Account Deletion Code",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users/get-account-deletion-code",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"broker@example.com\",\n  \"phoneNumber\": \"0700000000\",\n  \"userID\": \"user-id-123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Change Password OTP",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/gate-way/get-change-passsword-otp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"broker@example.com\",\n  \"phoneNumber\": \"0700000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Broker Profile",
+      "item": [
+        {
+          "name": "Get User by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/get-user-by-id",
+            "params": [
+              { "key": "id", "value": "user-id-123" }
+            ]
+          }
+        },
+        {
+          "name": "Save User Info",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users/save-user-info",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"user-id-123\",\n  \"username\": \"broker_name\",\n  \"email\": \"broker@example.com\",\n  \"phoneNumber\": \"0700000000\",\n  \"photoURL\": \"https://example.com/photo.jpg\",\n  \"accountType\": \"broker\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User Field",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users/update-user-field",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"user-id-123\",\n  \"fields\": {\n    \"phoneNumber\": \"0700000000\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update FCM Token",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/users/update_fcm_token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"user-id-123\",\n  \"fcmToken\": \"new-fcm-token\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Logout Broker",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/brokers/logout-user",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brokerCode\": \"{{brokerCode}}\",\n  \"sessionId\": \"{{sessionToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit Broker Feedback",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/brokers/feedback/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brokerCode\": \"{{brokerCode}}\",\n  \"email\": \"broker@example.com\",\n  \"phone\": \"0700000000\",\n  \"content\": \"Great platform\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Properties",
+      "item": [
+        {
+          "name": "Get Nearby Properties",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/listings/nearby",
+            "params": [
+              { "key": "lat", "value": "0.3476" },
+              { "key": "longitude", "value": "32.5825" },
+              { "key": "radius", "value": "10" },
+              { "key": "limit", "value": "20" }
+            ]
+          }
+        },
+        {
+          "name": "Get Nearby Properties to Plot",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/listings/get-nearby-properties-to-plot",
+            "params": [
+              { "key": "userID", "value": "user-id-123" },
+              { "key": "location", "value": "Kampala" }
+            ]
+          }
+        },
+        {
+          "name": "Get Property by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/listings/get_property_by_id",
+            "params": [
+              { "key": "id", "value": "prop-123" }
+            ]
+          }
+        },
+        {
+          "name": "Get User Properties",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/listings/get-user-properties",
+            "params": [
+              { "key": "brokerCode", "value": "{{brokerCode}}" },
+              { "key": "page", "value": "1" },
+              { "key": "limit", "value": "10" }
+            ]
+          }
+        },
+        {
+          "name": "Get Property Details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/listings/get-item-details",
+            "params": [
+              { "key": "item-id", "value": "prop-123" }
+            ]
+          }
+        },
+        {
+          "name": "Create Property",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/properties",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brokersUniqueCode\": \"{{brokerCode}}\",\n  \"title\": \"Bungalow in Ntinda\",\n  \"description\": \"Spacious 3-bedroom bungalow\",\n  \"propertyType\": \"House\",\n  \"location\": \"Ntinda, Kampala\",\n  \"lat\": 0.3476,\n  \"lng\": 32.5825,\n  \"imageUrl\": [\"https://picsum.photos/400/200?1\"],\n  \"subCounty\": \"Ntinda\",\n  \"district\": \"Kampala Central\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update Property",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/properties/prop-123",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated Property Title\",\n  \"description\": \"Updated description\",\n  \"location\": \"Kampala, Uganda\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Property",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/properties/prop-123/delete",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "Get Broker Bookings",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings",
+            "params": [
+              { "key": "sessionToken", "value": "{{sessionToken}}" },
+              { "key": "page", "value": "1" },
+              { "key": "limit", "value": "10" }
+            ]
+          }
+        },
+        {
+          "name": "Decline Booking Request",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/gate-way/decline-booking-request",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userID\": \"user-id-123\",\n  \"bookingId\": \"booking-id-123\",\n  \"reason\": \"Date not available\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "Initiate Payment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/gate-way/initiate-payment",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"user-id-123\",\n  \"phoneNumber\": \"0700000000\",\n  \"amount\": 10000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Payment Status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/payment/get_payment_status",
+            "params": [
+              { "key": "transaction_id", "value": "txn-123" }
+            ]
+          }
+        },
+        {
+          "name": "Get Transaction Records",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/payment/get_transaction_records",
+            "params": [
+              { "key": "user_id", "value": "user-id-123" },
+              { "key": "page", "value": "1" },
+              { "key": "limit", "value": "10" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications (Broker)",
+      "item": [
+        {
+          "name": "Get Notifications",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/notifications/get_notifications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionToken\": \"{{sessionToken}}\",\n  \"page\": 1,\n  \"limit\": 10,\n  \"status\": \"unread\",\n  \"type\": \"booking\",\n  \"channel\": \"push\",\n  \"read\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Mark Notification as Read",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/notifications/mark_as_read",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notificationId\": \"notification-id-123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

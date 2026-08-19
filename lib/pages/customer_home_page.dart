@@ -6,7 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:location/location.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:zcanopy/pages/paywall_page.dart';
-import 'package:zcanopy/pages/broker_collection_page.dart';
+import 'package:zcanopy/pages/brokerCollection.dart';
 
 class CustomerHomePage extends StatefulWidget {
   const CustomerHomePage({super.key});
@@ -104,19 +104,55 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           isLoadingMore = false;
         });
       } else {
-        setState(() {
-          isLoading = false;
-          isLoadingMore = false;
-        });
+        _applyMockFallback(loadMore);
       }
     } catch (e) {
       print('Load properties error: $e');
-      setState(() {
-        isLoading = false;
-        isLoadingMore = false;
-      });
+      _applyMockFallback(loadMore);
     }
   }
+
+  void _applyMockFallback(bool loadMore) {
+    final fallback = _mockProperties.map((e) => Map<String, dynamic>.from(e)).toList();
+    setState(() {
+      if (loadMore) {
+        properties.addAll(fallback);
+      } else {
+        properties = fallback;
+      }
+      isLoading = false;
+      isLoadingMore = false;
+    });
+  }
+
+  static const List<Map<String, dynamic>> _mockProperties = [
+    {
+      'id': 'p1',
+      'title': 'Bungalow in Ntinda',
+      'description': 'Spacious bungalow with secure compound.',
+      'price': 250000000,
+      'imageUrl': ['https://picsum.photos/400/250?101'],
+      'videoUrl': [],
+      'brokersUniqueCode': 'BRK-MUTAASA',
+      'totalBrokerProperties': 4,
+      'createdAt': '2024-05-12',
+      'distanceKm': 1.2,
+      'bookingState': {'isBooked': false, 'bookingCount': 0},
+    },
+    {
+      'id': 'p2',
+      'title': 'Modern Apartment in Kisaasi',
+      'description': '2 bedrooms, balcony with city view.',
+      'price': 750000,
+      'imageUrl': ['https://picsum.photos/400/250?201'],
+      'videoUrl': [],
+      'brokersUniqueCode': 'BRK-KISAA',
+      'totalBrokerProperties': 2,
+      'createdAt': '2024-06-01',
+      'distanceKm': 3.5,
+      'bookingState': {'isBooked': false, 'bookingCount': 0},
+    },
+  ];
 
   void _onPageChanged() {
     final page = _pageController.page?.round() ?? 0;

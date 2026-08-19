@@ -43,6 +43,7 @@ dependencies:
   flutter_launcher_icons: ^0.14.4
   google_mobile_ads: ^6.0.0
   device_info_plus: ^12.3.0
+  photo_view: ^0.14.0
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +68,10 @@ flutter:
     - assets/newHomes/kampala2.jpg
     - assets/newHomes/kampala3.jpg
     - assets/newHomes/kampala4.jpg
+    - assets/newHomes/kampala5.jpg
+    - assets/newHomes/kampala6.jpg
+    - assets/newHomes/kampala7.jpg
+    - assets/newHomes/kampala8.jpg
     - assets/mtnSym.png
     - assets/airtelSym.png
     - assets/buttress-root.svg

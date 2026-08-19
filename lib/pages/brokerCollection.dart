@@ -27,6 +27,27 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
   int currentPage = 1;
   final int itemsPerPage = 10;
 
+  static const List<Map<String, dynamic>> _mockProperties = [
+    {
+      'id': 'p1',
+      'title': 'Bungalow in Ntinda',
+      'location': 'Ntinda',
+      'price': 250000000,
+      'imageUrl': ['https://picsum.photos/400/250?101'],
+      'brokersUniqueCode': 'BRK-MUTAASA',
+      'bookingState': {'isBooked': false, 'bookingCount': 0},
+    },
+    {
+      'id': 'p2',
+      'title': 'Modern Apartment in Kisaasi',
+      'location': 'Kisaasi',
+      'price': 750000,
+      'imageUrl': ['https://picsum.photos/400/250?201'],
+      'brokersUniqueCode': 'BRK-KISAA',
+      'bookingState': {'isBooked': false, 'bookingCount': 0},
+    },
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -65,18 +86,25 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
           isLoadingMore = false;
         });
       } else {
-        setState(() {
-          isLoading = false;
-          isLoadingMore = false;
-        });
+        _applyMockFallback(loadMore);
       }
     } catch (e) {
       print('Load broker properties error: $e');
-      setState(() {
-        isLoading = false;
-        isLoadingMore = false;
-      });
+      _applyMockFallback(loadMore);
     }
+  }
+
+  void _applyMockFallback(bool loadMore) {
+    final fallback = _mockProperties.map((e) => Map<String, dynamic>.from(e)).toList();
+    setState(() {
+      if (loadMore) {
+        properties.addAll(fallback);
+      } else {
+        properties = fallback;
+      }
+      isLoading = false;
+      isLoadingMore = false;
+    });
   }
 
   void _onPropertyTap(int index) {

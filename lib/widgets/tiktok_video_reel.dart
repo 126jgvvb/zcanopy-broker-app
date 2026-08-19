@@ -215,15 +215,13 @@ class _ReelTile extends StatelessWidget {
               ),
               ElevatedButton.icon(
                 onPressed: () {
-                  final brokerCode = video['brokerCode']?.toString();
-                  final sessionToken = video['sessionToken']?.toString() ?? '';
-                  if (brokerCode != null && brokerCode.isNotEmpty) {
+                  final propertyId = video['id']?.toString() ?? '';
+                  if (propertyId.isNotEmpty) {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => BrokerCollectionPage(
-                          brokerCode: brokerCode,
-                          sessionToken: sessionToken,
+                        builder: (_) => PropertyDetailsPage(
+                          itemID: propertyId,
                         ),
                       ),
                     );
