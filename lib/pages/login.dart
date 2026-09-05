@@ -53,7 +53,7 @@ class _LoginPageState extends State<LoginPage> {
       final fcmToken = await FirebaseMessaging.instance.getToken();
 
       final response = await _apiService.login(
-        username: emailController.text.trim(),
+        email: emailController.text.trim(),
         password: passwordController.text,
         deviceId: database.get('deviceId'),
         fcmToken: fcmToken,
@@ -144,7 +144,7 @@ class _LoginPageState extends State<LoginPage> {
                     // Email
                     SizedBox(
                       width: 300,
-                      child: TextFormField(
+                      child:                       TextFormField(
                         controller: emailController,
                         decoration: InputDecoration(
                           contentPadding: EdgeInsets.symmetric(
@@ -171,13 +171,13 @@ class _LoginPageState extends State<LoginPage> {
                           floatingLabelStyle: TextStyle(
                             color: Color.fromARGB(255, 169, 97, 14),
                           ),
-                          labelText: "username",
+                          labelText: "Email",
                           border: OutlineInputBorder(),
                           filled: true,
                           fillColor: context.appInputFillColor,
                         ),
                         validator: (value) => value == null || value.isEmpty
-                            ? "Enter username"
+                            ? "Enter email"
                             : null,
                       ),
                     ),

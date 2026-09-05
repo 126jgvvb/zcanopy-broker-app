@@ -509,7 +509,8 @@ class _PropertiesPageState extends State<PropertiesPage> {
 
       if (response['success'] == true) {
         setState(() {
-          properties = List<Map<String, dynamic>>.from(response['data'] ?? []);
+          properties =
+              List<Map<String, dynamic>>.from(response['properties'] ?? []);
           displayedProps = properties.take(itemsPerPage).toList();
         });
       } else {
@@ -530,6 +531,7 @@ class _PropertiesPageState extends State<PropertiesPage> {
     List<String> selectedImages = [];
     String? selectedVideo;
     int selectedVideoSizeMB = 0;
+    bool _locationEditable = false;
     final _formKey = GlobalKey<FormState>();
 
     // Validation state: each rule is checked live as the broker drops items.
@@ -1007,20 +1009,77 @@ class _PropertiesPageState extends State<PropertiesPage> {
                           ),
                         ),
                       const SizedBox(height: 15),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Text(
-                          "Note: Your current location will be used as the property location",
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Color.fromARGB(255, 169, 97, 14),
+                      Row(
+                        children: [
+                          const Text(
+                            "Enter location manually?",
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          Switch(
+                            value: _locationEditable,
+                            onChanged: (val) {
+                              setDialogState(() {
+                                _locationEditable = val;
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                      if (_locationEditable)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              "You are not currently at the property location? Fill the location field manually instead of using GPS.",
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              style: TextStyle(color: Colors.white),
+                              controller: locationCtrl,
+                              cursorColor: Color.fromARGB(255, 169, 97, 14),
+                              decoration: const InputDecoration(
+                                contentPadding: EdgeInsets.all(10),
+                                labelText: "Location",
+                                labelStyle: TextStyle(color: Colors.white),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: const BorderSide(
+                                      color: Color.fromARGB(255, 169, 97, 14)),
+                                ),
+                                border: OutlineInputBorder(
+                                  borderSide: BorderSide(
+                                      color: Color.fromARGB(255, 169, 97, 14)),
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(12)),
+                                ),
+                                prefixIcon:
+                                    Icon(Icons.location_on, color: Colors.white),
+                              ),
+                              validator: (val) =>
+                                  val != null && val.isNotEmpty
+                                      ? null
+                                      : 'Enter a Location',
+                            ),
+                          ],
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text(
+                            "Note: Your current location will be used as the property location",
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Color.fromARGB(255, 169, 97, 14),
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -1047,46 +1106,53 @@ class _PropertiesPageState extends State<PropertiesPage> {
                         ),
                         onPressed: _validationMessage == 'All checks passed'
                             ? () async {
-                          final userID = database.get('userID');
-                          final lat = globalCoords?.latitude ?? 0.0;
-                          final lng = globalCoords?.longitude ?? 0.0;
+                           final userID = database.get('userID');
+                           final lat = _locationEditable ? 0.0 : (globalCoords?.latitude ?? 0.0);
+                           final lng = _locationEditable ? 0.0 : (globalCoords?.longitude ?? 0.0);
 
-                          // Resolve sub-county + district from the property
-                          // coordinates via the Google-backed backend endpoint.
-                          String subCounty = '';
-                          String district = '';
-                          try {
-                            final resolved = await NetworkService.get(
-                              'http://127.0.0.1:4000/properties/resolve-location-name?lat=$lat&long=$lng',
-                            );
-                            subCounty = resolved['subCounty'] ?? '';
-                            district = resolved['district'] ?? '';
-                          } catch (e) {
-                            debugPrint('Resolve location failed: $e');
-                          }
+                           // Resolve sub-county + district from the property
+                           // coordinates via the Google-backed backend endpoint.
+                           String subCounty = '';
+                           String district = '';
+                           String locationName = '';
+                           if (_locationEditable) {
+                             locationName = locationCtrl.text.trim();
+                           } else {
+                             try {
+                               final resolved = await NetworkService.get(
+                                 'http://127.0.0.1:4000/properties/resolve-location-name?lat=$lat&long=$lng',
+                               );
+                               subCounty = resolved['subCounty'] ?? '';
+                               district = resolved['district'] ?? '';
+                               locationName = subCounty.isNotEmpty
+                                   ? subCounty
+                                   : (_currentLocation != null
+                                       ? _currentLocation.toString()
+                                       : 'Unknown');
+                             } catch (e) {
+                               debugPrint('Resolve location failed: $e');
+                               locationName = _currentLocation != null
+                                   ? _currentLocation.toString()
+                                   : 'Unknown';
+                             }
+                           }
 
-                          final String locationName = subCounty.isNotEmpty
-                              ? subCounty
-                              : (_currentLocation != null
-                                  ? _currentLocation.toString()
-                                  : 'Unknown');
-
-                          // Build a payload that matches the backend
-                          // CreateProperty requirements, including subCounty/
-                          // district resolved from the coordinates.
-                          final payload = {
-                            "brokersUniqueCode": userID,
-                            "title": nameCtrl.text,
-                            "description": descriptionCtrl.text,
-                            "propertyType": "House",
-                            "location": locationName,
-                            "lat": lat,
-                            "lng": lng,
-                            "imageUrl": selectedImages,
-                            "videoUrl": selectedVideo,
-                            "subCounty": subCounty,
-                            "district": district,
-                          };
+                           // Build a payload that matches the backend
+                           // CreateProperty requirements, including subCounty/
+                           // district resolved from the coordinates.
+                           final payload = {
+                             "brokersUniqueCode": userID,
+                             "title": nameCtrl.text,
+                             "description": descriptionCtrl.text,
+                             "propertyType": "House",
+                             "location": locationName,
+                             "lat": lat,
+                             "lng": lng,
+                             "imageUrl": selectedImages,
+                             "videoUrl": selectedVideo,
+                             "subCounty": subCounty,
+                             "district": district,
+                           };
 
                           uploadNewProperty(context, payload);
 

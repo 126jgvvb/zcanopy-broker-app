@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/network.dart';
+import 'package:zcanopy/services/cloudinary_service.dart';
 
 /// Central API Service for all backend communications
 /// This service wires up all Flutter app methods to the microservices backend
@@ -59,10 +60,10 @@ class ApiService {
     }
   }
 
-  /// Login user
-  /// Backend: auth.loginUser (User Service)
+  /// Login broker
+  /// Backend: auth.Login (Auth Server) -> type: 'broker'
   Future<Map<String, dynamic>> login({
-    required String username,
+    required String email,
     required String password,
     required String deviceId,
     String? fcmToken,
@@ -70,7 +71,7 @@ class ApiService {
   }) async {
     try {
       final payload = {
-        'username': username,
+        'email': email,
         'password': password,
         'deviceId': deviceId,
         if (fcmToken != null) 'fcmToken': fcmToken,
@@ -78,7 +79,7 @@ class ApiService {
       };
 
       final response = await NetworkService.post(
-        _buildUrl('/auth/login-to-account'),
+        _buildUrl('/auth/broker/login'),
         payload,
       );
       return response;
@@ -482,11 +483,20 @@ class ApiService {
     }
   }
 
-  /// Get property by ID
-  Future<Map<String, dynamic>> getPropertyById(String propertyId) async {
+  /// Get a single property by ID owned by the calling broker.
+  /// Backend: property.GetProperties filtered by id + brokerCode.
+  /// Requires the calling broker's code (brokerCode) so the backend only
+  /// returns the property if it belongs to that broker.
+  /// Returns { success, property } where property is the single property map.
+  Future<Map<String, dynamic>> getPropertyById({
+    required String propertyId,
+    required String brokerCode,
+  }) async {
     try {
       final response = await NetworkService.get(
-        _buildUrl('/listings/get_property_by_id?id=$propertyId'),
+        _buildUrl(
+          '/listings/get_property_by_id?id=$propertyId&brokerCode=$brokerCode',
+        ),
       );
       return response;
     } catch (e) {
@@ -496,7 +506,7 @@ class ApiService {
   }
 
   /// Create new property listing.
-  /// Backend: property.CreateProperty (Property Service)
+  /// Backend: POST /properties/create -> property.CreateProperty
   /// Required by the backend: brokersUniqueCode (userID). All other fields are
   /// optional but we send the full property payload including the
   /// Google-resolved subCounty/district pair.
@@ -523,12 +533,12 @@ class ApiService {
         'lat': lat,
         'lng': lng,
         'imageUrl': imageUrl,
-        if (videoUrl != null) 'videoUrl': videoUrl,
+        'videoUrl': videoUrl != null ? [videoUrl] : <String>[],
         'subCounty': subCounty ?? '',
         'district': district ?? '',
       };
       final response = await NetworkService.post(
-        _buildUrl('/properties'),
+        _buildUrl('/properties/create'),
         payload,
       );
       return response;
@@ -539,13 +549,14 @@ class ApiService {
   }
 
   /// Update property
+  /// Backend: POST /properties/{id}/update -> property.UpdateProperty
   Future<Map<String, dynamic>> updateProperty({
     required String propertyId,
     required Map<String, dynamic> updates,
   }) async {
     try {
       final response = await NetworkService.post(
-        _buildUrl('/properties/$propertyId'),
+        _buildUrl('/properties/$propertyId/update'),
         updates,
       );
       return response;
@@ -573,7 +584,7 @@ class ApiService {
   Future<Map<String, dynamic>> getPropertyClients(String propertyId) async {
     try {
       final response = await NetworkService.get(
-        _buildUrl('/listings/get_property_clients?property_id=$propertyId'),
+        _buildUrl('/listings/get_property_clients?propertyId=$propertyId'),
       );
       return response;
     } catch (e) {
@@ -945,26 +956,29 @@ class ApiService {
   }
 
   /// Initiate property access payment
+  /// Backend: property.CreateCustomerBooking (Property Service)
   Future<Map<String, dynamic>> initiatePropertyAccessPayment({
     required String sessionToken,
-    required String brokerCode,
-    String? propertyId,
+    required String propertyId,
     required double amount,
     String? customerEmail,
     String? customerPhone,
     String? customerName,
-    String? careerExamples,
+    String? date,
+    String? reason,
+    String? status,
   }) async {
     try {
       final payload = {
         'sessionToken': sessionToken,
-        'brokerCode': brokerCode,
-        if (propertyId != null) 'propertyId': propertyId,
+        'propertyId': propertyId,
         'amount': amount,
         if (customerEmail != null) 'customerEmail': customerEmail,
         if (customerPhone != null) 'customerPhone': customerPhone,
         if (customerName != null) 'customerName': customerName,
-        if (careerExamples != null) 'careerExamples': careerExamples,
+        if (date != null) 'date': date,
+        if (reason != null) 'reason': reason,
+        if (status != null) 'status': status,
       };
 
       final response = await NetworkService.post(
@@ -1005,6 +1019,8 @@ class ApiService {
     String? customerEmail,
     required String date,
     required double amount,
+    String? reason,
+    String? status,
   }) async {
     try {
       final payload = {
@@ -1015,6 +1031,8 @@ class ApiService {
         if (customerEmail != null) 'customerEmail': customerEmail,
         'date': date,
         'amount': amount,
+        if (reason != null) 'reason': reason,
+        if (status != null) 'status': status,
       };
 
       final response = await NetworkService.post(

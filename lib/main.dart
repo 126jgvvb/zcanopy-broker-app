@@ -6,6 +6,7 @@ import 'package:zcanopy/pages/welcome.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/services/notification_service.dart';
 import 'package:zcanopy/services/api_service.dart';
+import 'package:zcanopy/services/cloudinary_service.dart';
 import 'package:zcanopy/pages/homeScreen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -52,6 +53,11 @@ Future<void> main() async {
   await Hive.initFlutter();
   await Hive.openBox('myStore');
   await Hive.openBox('notifications');
+
+  await CloudinaryService.configure(
+    cloudName: 'x318hfua',
+    uploadPreset: 'myFirstPreset',
+  );
 
   themeController.init();
 

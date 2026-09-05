@@ -154,7 +154,7 @@ class _BookingsPageState extends State<BookingsPage> {
         limit: bookingsPerPage,
       );
 
-      if (data['success'] == true) {
+      if (data['bookings'] is List) {
         setState(() {
           bookings = List<Map<String, dynamic>>.from(data['bookings'] ?? []);
           displayedBookings = bookings.take(bookingsPerPage).toList();
@@ -187,7 +187,7 @@ class _BookingsPageState extends State<BookingsPage> {
         limit: bookingsPerPage,
       );
 
-      if (data['success'] == true) {
+      if (data['bookings'] is List) {
         setState(() {
           bookings = List<Map<String, dynamic>>.from(data['bookings'] ?? []);
           final start = displayedBookings.length;

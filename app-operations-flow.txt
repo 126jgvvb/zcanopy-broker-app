@@ -1,3 +1,19 @@
+booking-CODE:16043608
+
+sessionID:e7744552-3d53-4542-b4fb-dd4996f7b40f
+userID:4
+code:32157953
+names:alice namuli
+token:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYnJva2VyIiwidHlwZSI6ImJyb2tlciIsImlhdCI6MTc4NzIxNzMyMSwiZXhwIjoxNzg3MjE4MjIxfQ.0xhfMQAdTBJhRsBqLh7mx3JCDVzp_QvH2dAduIPAp8","refreshToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYnJva2VyIiwidHlwZSI6ImJyb2tlciIsImlhdCI6MTc4NzE4MzY1MiwiZXhwIjoxNzg3Nzg4NDUyfQ.auZ7wj2HiX_TeAnjxDFFfuHXXo9xc1hv1uYv7nXwdA
+
+
+{
+  "sessionToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkZTQxMTgyNy1kZTdlLTQwYjYtYTlmMy04Y2EwZGJjN2IzZmYiLCJlbWFpbCI6IiIsInJvbGUiOiJjdXN0b21lciIsInR5cGUiOiJjdXN0b21lciIsImRldmljZUlkIjoiZGV2aWNlLTA5NDU4IiwiaWF0IjoxNzg4NTUxNTkxLCJleHAiOjE3ODg2Mzc5OTF9.vxZ2zy05AbauJ8inSquoWS37IxI6GVI-jUjnG9SmxRo",
+  "sessionId": "de411827-de7e-40b6-a9f3-8ca0dbc7b3ff",
+  "device...": ""
+}
+
+
 App Navigation Structure
 Entry Flow
 Splash Screen → Session validation → routes to:
@@ -17,52 +33,52 @@ Systematic Testing Order (By User Journey)
 Phase 1: Pre-Auth / Session Endpoints
 
 Step	Endpoint	Method	Purpose
-1	/gate-way/check-session-id-validity	POST	Splash session check
-2	/gate-way/validate-session	POST	Per-page session validation
+1	/gate-way/check-session-id-validity	POST	Splash session check--------done
+2	/gate-way/validate-session	POST	Per-page session validation--------done
 
 
 Phase 2: Authentication Flow
 Step	Endpoint	Method	Page
-3	/auth/signup	POST	SignUpPage
+3	/auth/signup	POST	SignUpPage----------------------------------(same as register)
 4	/auth/login-to-account	POST	LoginPage
-5	/auth/broker/setup	POST	SignUpPage (broker setup)
-6	/gate-way/get-email-verification-code	POST	Email OTP request
-7	/gate-way/verify-email-otp	POST	Email OTP verify
-8	/auth/get-phone-verification-code	POST	Phone OTP request
-9	/gate-way/verify-phone-otp	POST	Phone OTP verify
-10	/gate-way/resend-phone-otp	POST	Resend phone OTP
-11	/users/request-reset-password-otp	POST	Reset password
-12	/users/request-account-deletion-otp	POST	Account deletion
+5	/auth/broker/setup	POST	SignUpPage (broker setup)-------------done
+6	/gate-way/get-email-verification-code	POST	Email OTP request-----done
+7	/gate-way/verify-email-otp	POST	Email OTP verify-------------done
+8	/auth/get-phone-verification-code	POST	Phone OTP request----done
+9	/gate-way/verify-phone-otp	POST	Phone OTP verify-------------done
+10	/gate-way/resend-phone-otp	POST	Resend phone OTP-------------done
+11	/users/request-reset-password-otp	POST	Reset password------(done ,waiting delivery)
+12	/users/request-account-deletion-otp	POST	Account deletion------(done ,waiting delivery)
 
 
 Phase 3: Post-Login Dashboard
 Step	Endpoint	Method	Purpose
-13	/brokers/dashboard/{brokerId}	GET	ProfilePage dashboard
-14	/users/get-user-profile?userId=	GET	User profile
-15	/users/get-subscription-details	POST	Subscription status
+13	/brokers/dashboard/{brokerId}	GET	ProfilePage dashboard-------------done
+14	/users/get-user-profile?userId=	GET	User profile----------------------done
+15	/users/get-subscription-details	POST	Subscription status-------------done
 
 
 Phase 4: Properties (Home Tab)
 Step	Endpoint	Method	Purpose
-16	/listings/get_properties?user_id=	GET	HomeScreen property list
-17	/listings/get_property_by_id?id=	GET	Property detail view
-18	/properties	POST	Create property
-19	/properties/{id}	POST	Update property
-20	/properties/{id}/delete	POST	Delete property
-21	/listings/get_property_clients?property_id=	GET	Property clients
+16	/listings/get_properties?id=	GET	HomeScreen property list-------------------done
+17	/listings/get_property_by_id?id=&brokerCode=	GET	Property detail view-------done
+18	/properties	POST	Create property--------------------------------------------done
+19	/properties/{id}	POST	Update property------------------------------------done
+20	/properties/{id}/delete	POST	Delete property------------------------------------done
+21	/listings/get_property_clients?property_id=	GET	Property clients-----------done
 
 
 Phase 5: Search & Discovery
 Step	Endpoint	Method	Purpose
-22	/listings/search?query=	GET	Search properties
-23	/listings/nearby?lat=&long=	GET	Nearby properties
-24	/gate-way/get-current-location?lat=&long=	GET	Reverse geocode
+22	/listings/search?query=	GET	Search properties----------------------------------done
+23	/listings/nearby?lat=&long=	GET	Nearby properties--------------------------done
+24	/gate-way/get-current-location?lat=&long=	GET	Reverse geocode------------done
 
 
-Phase 6: Bookings
+Phase 6: Bookings(customer endpoints)
 Step	Endpoint	Method	Purpose
-25	/bookings/get_bookings?user_id=	GET	List bookings
-26	/bookings/create_booking	POST	Create booking
+25	/bookings/get_bookings?user_id=	GET	List bookings-------SAME AS "/customer/bookings"
+26	/bookings/create_booking	POST	Create booking-------------------------(1/2done)
 27	/bookings/update_booking_status	POST	Update booking status
 28	/bookings/cancel_booking	POST	Cancel booking
 
@@ -70,9 +86,9 @@ Step	Endpoint	Method	Purpose
 
 Phase 7: Subscriptions & Payments
 Step	Endpoint	Method	Purpose
-29	/subscriptions/get_packages	GET	Subscription plans
-30	/brokers/{userId}/subscribe	POST	Subscribe to plan
-31	/subscriptions/cancel	POST	Cancel subscription
+29	/subscriptions/get_packages	GET	Subscription plans--------------------------done
+30	/brokers/{userId}/subscribe	POST	Subscribe to plan------------------(1/2 done)
+31	/subscriptions/cancel	POST	Cancel subscription--------------------------done
 32	/payment/access-token	GET	Payment token
 33	/payment/initiate_payment	POST	Initiate mobile money
 34	/payment/get_payment_status?transaction_id=	GET	Check payment
@@ -83,46 +99,59 @@ Step	Endpoint	Method	Purpose
 
 Phase 8: Notifications & Favorites
 Step	Endpoint	Method	Purpose
-36	/notifications/get_notifications?user_id=	GET	Notifications list
-37	/notifications/mark_as_read	POST	Mark read
-38	/users/get-favourites?id=	GET	Favorites
-39	/users/add-favourite	POST	Add favorite
-40	/users/remove-favourite	POST	Remove favorite
+36	/notifications/get_notifications?user_id=	GET	Notifications list-----(1/2 done)
+37	/notifications/mark_as_read	POST	Mark read------------------------------(1/2 done)
+38	/users/get-favourites?id=	GET	Favorites----------(not needed yet)
+39	/users/add-favourite	POST	Add favorite----------(not needed)
+40	/users/remove-favourite	POST	Remove favorite----------(not needed yet)
 
 
 
 Phase 9: Broker Operations
 Step	Endpoint	Method	Purpose
-41	/brokers/fcm-token	POST	Update FCM token
-42	/brokers/feedback/submit	POST	Submit feedback
+41	/brokers/fcm-token	POST	Update FCM token-----------(done)
+42	/brokers/feedback/submit	POST	Submit feedback----(done)
 43	/brokers/withdraw	POST	Withdraw funds
-44	/brokers/{brokerId}	GET	Broker details
-45	/brokers/unsubscribe-user	POST	Unsubscribe broker
-46	/users/logout-user	POST	Logout
+44	/brokers/{brokerId}	GET	Broker details-------------(done)
+45	/brokers/unsubscribe-user	POST	Unsubscribe broker---(later)
+46	/users/logout-user	POST	Logout---------------------(done)
 
 
 
 
 Phase 10: Customer-Facing Endpoints
 Step	Endpoint	Method	Purpose
-47	/customer/properties?sessionToken=	GET	Customer property list
-48	/customer/properties/{id}/details?sessionToken=	GET	Customer property detail
-49	/customer/properties/access-payment	POST	Property access payment
-50	/customer/broker-properties?sessionToken=	GET	Broker properties for customer
-51	/customer/bookings	POST	Customer booking
-
+47   /customer/properties?sessionToken=	GET	Customer property list-------------(done)
+48   /customer/properties/{id}/details?sessionToken= GET Customer property detail--(1/2done)
+49   /customer/properties/access-payment	POST	Property access payment------------(done)
+50   /customer/broker-properties?sessionToken=	GET	Broker properties for customer--(done)
+51   /customer/bookings	POST	Customer booking------------------------------------(done)
 
 
 
 
 Phase 11: User Management
 Step	Endpoint	Method	Purpose
-52	/users/get-user-by-id?id=	GET	Get user by ID
-53	/users/get-user-by-email?email=	GET	Get user by email
-54	/users/get-user-by-username?username=	GET	Get user by username
-55	/users/save-user-info	POST	Save user info
-56	/users/update-user-field	POST	Update user field
-57	/users/delete-by-id	POST	Delete account
+52	/users/get-user-by-id?id=	GET	Get user by ID-------------------(done)
+53	/users/get-user-by-email?email=	GET	Get user by email----------------(done)
+54	/users/get-user-by-username?username=	GET	Get user by username-----(done)
+55	/users/save-user-info	POST	Save user info---------------------------(done)
+56	/users/update-user-field	POST	Update user field----------------(done)
+57	/users/delete-by-id	POST	Delete account---------------------------(not yet)
+
+
+
+{
+  "sessionToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzMDFjZmIzOC00ZTY4LTQ1NTMtOWRiNS1hZmUyMmFkZDY0YjAiLCJlbWFpbCI6IiIsInJvbGUiOiJjdXN0b21lciIsInR5cGUiOiJjdXN0b21lciIsImRldmljZUlkIjoiZGV2aWNlLTAwMSIsImlhdCI6MTc4NzM1OTE1MiwiZXhwIjoxNzg3NDQ1NTUyfQ.5iB2pVlPi9K3hji9Iil0absInmK1oj853Yxr43x7nLI",
+  "sessionId": "301cfb38-4e68-4553-9db5-afe22add64b0",
+  "deviceId": "device-001",
+  "expiresAt": {
+    "low": 739156159,
+    "high": 416,
+    "unsigned": false
+  },
+  "ttlSeconds": 86400
+}
 
 
 
