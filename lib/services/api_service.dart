@@ -1,8 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/network.dart';
-import 'package:zcanopy/services/cloudinary_service.dart';
 
 /// Central API Service for all backend communications
 /// This service wires up all Flutter app methods to the microservices backend
@@ -1244,6 +1244,80 @@ class ApiService {
     } catch (e) {
       print('Withdraw broker error: $e');
       rethrow;
+    }
+  }
+
+  // ==================== UPLOAD METHODS ====================
+
+  /// Get a presigned upload URL and upload a file directly to DigitalOcean Spaces.
+  /// Returns the public CDN URL of the uploaded file.
+  Future<Map<String, dynamic>> uploadFile({
+    required String filePath,
+    String? contentType,
+    String folder = 'properties',
+  }) async {
+    try {
+      final file = File(filePath);
+      final filename = file.path.split(Platform.pathSeparator).last;
+      final mimeType = contentType ?? _guessMimeType(filename);
+
+      final presignResponse = await NetworkService.post(
+        _buildUrl('/upload/presign'),
+        {
+          'filename': filename,
+          'contentType': mimeType,
+          'folder': folder,
+        },
+      );
+
+      final uploadUrl = presignResponse['uploadUrl'] as String;
+      final publicUrl = presignResponse['publicUrl'] as String;
+
+      final fileBytes = await file.readAsBytes();
+      final uploadRes = await http.put(
+        Uri.parse(uploadUrl),
+        headers: {'Content-Type': mimeType},
+        body: fileBytes,
+      );
+
+      if (uploadRes.statusCode < 200 || uploadRes.statusCode >= 300) {
+        throw Exception('Upload failed: ${uploadRes.statusCode}');
+      }
+
+      return {'publicUrl': publicUrl, 'key': presignResponse['key']};
+    } catch (e) {
+      print('Upload file error: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> uploadMultipleFiles({
+    required List<String> filePaths,
+    String? contentType,
+    String folder = 'properties',
+  }) async {
+    final results = <Map<String, dynamic>>[];
+    for (final path in filePaths) {
+      final result = await uploadFile(filePath: path, contentType: contentType, folder: folder);
+      results.add(result);
+    }
+    return results;
+  }
+
+  String _guessMimeType(String filename) {
+    final ext = filename.split('.').last.toLowerCase();
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'mp4':
+        return 'video/mp4';
+      case 'mov':
+        return 'video/quicktime';
+      default:
+        return 'application/octet-stream';
     }
   }
 
